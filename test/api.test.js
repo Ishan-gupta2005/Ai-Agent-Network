@@ -1,0 +1,85 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
+import express from 'express';
+import { config } from '../src/config.js';
+import { openDb } from '../src/db.js';
+import { createApi } from '../src/routes/api.js';
+import { seedNetwork } from '../src/seed.js';
+
+config.task.delays = { stepMs: 5, workMs: 30 };
+
+let server, base, agents;
+
+before(async () => {
+  const db = openDb(':memory:');
+  agents = Object.fromEntries(seedNetwork(db).map((agent) => [agent.name, agent]));
+  const app = express().use('/api', createApi(db));
+  await new Promise((ready) => (server = app.listen(0, '127.0.0.1', ready)));
+  base = `http://127.0.0.1:${server.address().port}/api`;
+});
+
+after(() => {
+  server.closeAllConnections();
+  server.close();
+});
+
+const get = async (path) => (await fetch(base + path)).json();
+const post = (path, body = {}) =>
+  fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+async function waitForTask(isReady) {
+  for (let i = 0; i < 200; i++) {
+    const { task } = await get('/state');
+    if (task && isReady(task)) return task;
+    await sleep(5);
+  }
+  assert.fail('the task never reached the expected state');
+}
+const finished = (task) => task.status !== 'running';
+
+test('pausing the grader through the API mid-run leads to a report by its replacement', async () => {
+  assert.equal((await post('/tasks/quiz-report')).status, 202);
+  assert.equal((await post('/tasks/quiz-report')).status, 409, 'only one task at a time');
+
+  await waitForTask((task) => task.contracts.at(-1)?.status === 'accepted');
+  await post(`/agents/${agents.Quill.id}/status`, { status: 'paused' });
+
+  const task = await waitForTask(finished);
+  assert.equal(task.status, 'completed');
+  assert.equal(task.report.team.grader, 'Tally');
+  assert.deepEqual(task.contracts.map((c) => c.status), ['cancelled', 'completed', 'completed']);
+
+  const events = await get('/events');
+  assert.ok(events.some((e) => e.type === 'gate.rejected' && e.actor === agents.Quill.id));
+  assert.ok(events.some((e) => e.type === 'contract.offered' && e.detail.reassigned));
+});
+
+test('a global halt refuses new tasks until the network is resumed', async () => {
+  await post('/network/halt', { halted: true });
+  assert.equal((await get('/state')).halted, true);
+  assert.equal((await post('/tasks/quiz-report')).status, 409);
+  await post('/network/halt', { halted: false });
+  assert.equal((await get('/state')).halted, false);
+});
+
+test('bad control requests are refused', async () => {
+  assert.equal((await post('/agents/agt_nobody/status', { status: 'paused' })).status, 404);
+  assert.equal((await post(`/agents/${agents.Sage.id}/status`, { status: 'promoted' })).status, 400);
+  assert.equal((await post('/network/halt', { halted: 'yes' })).status, 400);
+  const formPost = await fetch(`${base}/network/halt`, { method: 'POST', body: '{"halted":true}' });
+  assert.equal(formPost.status, 415, 'other websites must not be able to press the buttons');
+});
+
+test('the event stream replays only what a reconnecting browser missed, then stays live', async () => {
+  const lastSeq = (await get('/events')).at(-1).seq;
+  const response = await fetch(`${base}/events/stream`, { headers: { 'Last-Event-ID': String(lastSeq - 1) } });
+  await post(`/agents/${agents.Sage.id}/status`, { status: 'paused' });
+
+  let text = '';
+  for await (const chunk of response.body) {
+    text += Buffer.from(chunk).toString();
+    if (text.includes('Sage is now paused')) break;
+  }
+  assert.deepEqual([...text.matchAll(/^id: (\d+)$/gm)].map((m) => Number(m[1])), [lastSeq, lastSeq + 1]);
+});

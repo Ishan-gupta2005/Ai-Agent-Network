@@ -22,14 +22,14 @@ const SKILLS = { grading: gradeSheets, analysis: analyseGrades };
  * `overrides` maps an agent id to a replacement skill, which is how a dishonest
  * agent is simulated.
  */
-export async function runQuizReport(db, { stepDelayMs = config.task.stepDelayMs, overrides = {} } = {}) {
+export async function runQuizReport(db, { delays = config.task.delays, overrides = {} } = {}) {
   const lead = listAgents(db).find((agent) => 'coordination' in agent.capabilities);
   const task = startTask(db, { title: `Class report for "${quiz.title}"`, leadId: lead.id });
   const job = {
     db,
     taskId: task.id,
     leadId: lead.id,
-    stepDelayMs,
+    delays,
     skillFor: (agent, capability) => overrides[agent.id] ?? SKILLS[capability],
   };
 
@@ -93,6 +93,7 @@ function buildReport(db, { lead, grading, analysis }) {
       analyst: getAgent(db, analysis.workerId).name,
     },
     classPercent,
+    weakTopicBelowPercent: config.report.weakTopicBelowPercent,
     questionCount: quiz.questions.length,
     scores: grading.rows.map(({ studentId, total }) => ({ studentId, total })),
     topics: analysis.topics,

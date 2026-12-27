@@ -24,10 +24,16 @@ export function startTask(db, { title, leadId }) {
 }
 
 export function getTask(db, id) {
-  const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
-  return row
-    ? { id: row.id, title: row.title, leadId: row.lead_id, status: row.status, report: parse(row.report) }
-    : null;
+  return toTask(db.prepare('SELECT * FROM tasks WHERE id = ?').get(id));
+}
+
+export function getLatestTask(db) {
+  return toTask(db.prepare('SELECT * FROM tasks ORDER BY rowid DESC LIMIT 1').get());
+}
+
+function toTask(row) {
+  if (!row) return null;
+  return { id: row.id, title: row.title, leadId: row.lead_id, status: row.status, report: parse(row.report) };
 }
 
 export function completeTask(db, id, report) {
@@ -38,6 +44,13 @@ export function completeTask(db, id, report) {
 export function stopTask(db, id, status, reasoning) {
   db.prepare('UPDATE tasks SET status = ? WHERE id = ?').run(status, id);
   record(db, { type: `task.${status}`, reasoning, detail: { taskId: id } });
+}
+
+/** Tasks run in memory, so any task still "running" when the server starts was cut off. */
+export function stopInterruptedTasks(db) {
+  for (const { id } of db.prepare("SELECT id FROM tasks WHERE status = 'running'").all()) {
+    stopTask(db, id, 'halted', 'The server restarted while this task was running.');
+  }
 }
 
 // ---- Contracts ----
@@ -64,6 +77,13 @@ export function getContract(db, id) {
     input: parse(row.input),
     output: parse(row.output),
   };
+}
+
+/** Who was hired for a task, in order, without the bulky inputs and outputs. */
+export function listContracts(db, taskId) {
+  return db
+    .prepare('SELECT id, worker_id AS workerId, capability, status FROM contracts WHERE task_id = ? ORDER BY rowid')
+    .all(taskId);
 }
 
 export function setContractStatus(db, id, status) {

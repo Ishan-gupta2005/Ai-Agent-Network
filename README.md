@@ -16,13 +16,14 @@ npm install
 npm start
 ```
 
-Then open http://localhost:3000/api/agents for the agent profiles and
-http://localhost:3000/api/events for the audit trail. The first start seeds a
-roster of seven agents.
+Then open http://localhost:3000. The first start seeds a roster of seven agents.
+
+**Try this:** press **Run task**, then **Pause Quill now** while Quill is grading. The
+gate refuses Quill's result, Orion hires Tally instead, and the class report appears.
 
 | Command | What it does |
 |---|---|
-| `npm start` | Start the server (seeds the database if it is empty) |
+| `npm start` | Start the dashboard (seeds the database if it is empty) |
 | `npm run seed` | Wipe the database and recreate the starting roster |
 | `npm run demo` | Run the three-agent task, then a kill-switch recovery, in the terminal (`-- --fast` skips the pauses) |
 | `npm test` | Run the tests |
@@ -85,6 +86,12 @@ the same owner. A newcomer starts at 40, so fresh accounts have no influence.
 bounds. A seeded sample is re-graded, along with two canary sheets whose correct
 grade the lead already knows.
 
+**The dashboard.** Plain HTML, CSS and JavaScript with no build step and nothing loaded
+from the internet. The server owns all state. Audit events arrive over Server-Sent
+Events, and each one refreshes the page from `/api/state`. A human can pause, kill or
+resume any agent, or halt the whole network. Those buttons only change a status in the
+database; the gate is what enforces it.
+
 **Knobs.** Every weight, threshold, scope and delay is in [src/config.js](src/config.js).
 
 ## Layout
@@ -104,8 +111,9 @@ src/audit.js             append-only audit trail and live feed
 src/seed.js              starting roster
 src/agents/              lead, grader, analyst, verifier
 src/tasks/quizReport.js  the three-agent task
-src/routes/api.js        read-only JSON API
+src/routes/api.js        dashboard backend: state, live stream, human controls
 src/server.js            entry point
+public/                  the dashboard (js/run.js shows the live task)
 data/quiz.json           synthetic quiz
 scripts/                 seed and demo commands
 test/                    unit and end-to-end tests
@@ -132,9 +140,12 @@ test/                    unit and end-to-end tests
   record, labelled as such in every trust breakdown.
 - **A pause takes effect at the next message.** Work already being computed finishes,
   but its result is refused.
+- **The dashboard has no login.** It listens on this machine only and refuses requests
+  that other websites could forge, but any program on this machine can use the controls.
+- **Kill and pause are enforced identically.** Both block an agent until a human resumes
+  it. Kill is a stronger label, not a permanent ban.
 
 ## Status
 
-Milestone 2 of 5 is complete: trust, discovery, the three-agent task, and kill-switch
-enforcement mid-task. Still to come: the dashboard, the three attacks, and the
-vouching feature.
+Milestone 3 of 5 is complete: the human control dashboard. Still to come: the three
+attacks and the vouching feature.

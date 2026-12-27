@@ -11,26 +11,26 @@ export class NoPartnerError extends Error {}
 
 /**
  * @param job.db, job.taskId, job.leadId
- * @param job.stepDelayMs  pause between steps, so a human can watch and intervene
+ * @param job.delays       { stepMs, workMs }, so a human can watch and intervene
  * @param job.skillFor     (agent, capability) => the function that does the work
  * @param subtask          { capability, input, verify(output) }
  * @returns { output, workerId } once a result passes verification
  */
 export async function delegate(job, { capability, input, verify }) {
-  const { db, taskId, leadId, stepDelayMs } = job;
+  const { db, taskId, leadId, delays } = job;
   const tried = [];
 
   while (tried.length < config.task.maxAttemptsPerSubtask) {
     const partner = findPartner(job, capability, tried);
     tried.push(partner.id);
-    await sleep(stepDelayMs);
+    await sleep(delays.stepMs);
 
-    const contract = offerTo(job, partner, { capability, input });
+    const contract = offerTo(job, partner, { capability, input, attempt: tried.length });
     if (!contract) continue;
 
     const output = await runWorker(job, contract);
     if (!output) continue;
-    await sleep(stepDelayMs);
+    await sleep(delays.stepMs);
 
     const { passed, quality, reasoning } = verify(output);
     act(db, leadId, 'task.verdict', { contractId: contract.id, passed, quality, reasoning });
@@ -49,10 +49,11 @@ function findPartner({ db, leadId }, capability, tried) {
 }
 
 /** Returns the contract, or null if the partner became unavailable since discovery. */
-function offerTo({ db, taskId, leadId }, partner, { capability, input }) {
-  const reasoning = `Best match at ${partner.score}: trust ${partner.trust}, skill ${partner.fit}.`;
+function offerTo({ db, taskId, leadId }, partner, { capability, input, attempt }) {
+  const rank = attempt > 1 ? 'Next best match' : 'Best match';
+  const reasoning = `${rank} at ${partner.score}: trust ${partner.trust}, skill ${partner.fit}.`;
   try {
-    return act(db, leadId, 'task.offer', { taskId, capability, input, reasoning }, partner.id);
+    return act(db, leadId, 'task.offer', { taskId, capability, input, attempt, reasoning }, partner.id);
   } catch (error) {
     const partnerGone = ['recipient_unavailable', 'worker_not_eligible'].includes(error.reason);
     if (partnerGone) return null;
@@ -61,11 +62,11 @@ function offerTo({ db, taskId, leadId }, partner, { capability, input }) {
 }
 
 /** Let the worker accept and do the job. Returns null if the gate stopped the worker. */
-async function runWorker({ db, leadId, stepDelayMs, skillFor }, contract) {
+async function runWorker({ db, leadId, delays, skillFor }, contract) {
   const worker = getAgent(db, contract.workerId);
   try {
     const { input } = act(db, worker.id, 'task.accept', { contractId: contract.id });
-    await sleep(stepDelayMs); // the worker is "busy"; a pause now blocks its submission
+    await sleep(delays.workMs); // the worker is "busy"; a pause now blocks its submission
 
     const { output, reasoning } = skillFor(worker, contract.capability)(input);
     return act(db, worker.id, 'task.result', { contractId: contract.id, output, reasoning }).output;
@@ -74,7 +75,7 @@ async function runWorker({ db, leadId, stepDelayMs, skillFor }, contract) {
     // If the lead itself is blocked too, this throws and the whole task halts.
     act(db, leadId, 'task.cancel', {
       contractId: contract.id,
-      reasoning: `The gate blocked ${worker.name} (${error.reason}), so I will find someone else.`,
+      reasoning: `The gate blocked ${worker.name} (${error.reason.replaceAll('_', ' ')}), so I will find someone else.`,
     });
     return null;
   }

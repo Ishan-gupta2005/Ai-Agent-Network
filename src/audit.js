@@ -4,6 +4,7 @@
 import { EventEmitter } from 'node:events';
 
 const feed = new EventEmitter();
+feed.setMaxListeners(0); // one listener per open dashboard tab
 
 /** Append one event. `reasoning` is the plain-English "why" a human will read. */
 export function record(db, { actor = null, type, reasoning, detail = {} }) {
@@ -22,10 +23,11 @@ export function subscribe(listener) {
   return () => feed.off('event', listener);
 }
 
-/** Events in order, optionally only those after a given sequence number. */
+/** The latest `limit` events in order, optionally only those after a given sequence number. */
 export function listEvents(db, { afterSeq = 0, limit = 200 } = {}) {
   return db
-    .prepare('SELECT * FROM events WHERE seq > ? ORDER BY seq LIMIT ?')
+    .prepare('SELECT * FROM events WHERE seq > ? ORDER BY seq DESC LIMIT ?')
     .all(afterSeq, limit)
+    .reverse()
     .map((row) => ({ ...row, detail: JSON.parse(row.detail) }));
 }

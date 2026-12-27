@@ -52,7 +52,7 @@ export const ACTIONS = {
     },
     apply(ctx) {
       const { db, envelope, sender } = ctx;
-      const { taskId = null, capability, input } = envelope.payload;
+      const { taskId = null, capability, input, attempt } = envelope.payload;
       const contract = createContract(db, {
         taskId,
         requesterId: sender.id,
@@ -60,7 +60,9 @@ export const ACTIONS = {
         capability,
         input,
       });
-      log(ctx, 'contract.offered', contract, `offered "${capability}" to ${getAgent(db, envelope.to).name}`);
+      log(ctx, 'contract.offered', contract, `offered "${capability}" to ${getAgent(db, envelope.to).name}`, {
+        reassigned: attempt > 1,
+      });
       return contract;
     },
   },
@@ -200,12 +202,18 @@ function invalid(problem) {
 }
 
 /** Audit a contract step, including the reasoning the agent signed into its message. */
-function log(ctx, type, contract, what) {
+function log(ctx, type, contract, what, extra = {}) {
   record(ctx.db, {
     actor: ctx.sender.id,
     type,
     reasoning: `${ctx.sender.name} ${what}. ${why(ctx.envelope)}`.trim(),
-    detail: { contractId: contract.id, taskId: contract.taskId, capability: contract.capability },
+    detail: {
+      contractId: contract.id,
+      taskId: contract.taskId,
+      workerId: contract.workerId,
+      capability: contract.capability,
+      ...extra,
+    },
   });
 }
 

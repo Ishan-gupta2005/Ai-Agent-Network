@@ -62,3 +62,22 @@ verification, kill-switch enforcement mid-task, `npm run demo`, and a clean
 
 **Caught during the build:** the canary sheets first sat out of order in the pile, so a
 cheating grader could have spotted them by position. The pile is now shuffled.
+
+## 5. Milestone 3 build (2026-12-28)
+
+**Asked for:** a dashboard with a live audit feed, profiles, trust breakdowns, Run Task,
+pause, kill, resume, global halt, and the rendered report. Priorities: color-coded
+real-time events, and an obvious pause-and-recover story.
+
+**AI choices:** Server-Sent Events over polling, and plain CSS over the Tailwind CDN
+because a CDN would break the offline rule. Workers now stay busy for 4 seconds, so a
+person has time to press Pause.
+
+**How it was checked:** the AI drove the real page in a headless browser with mouse
+clicks, then reviewed screenshots. That caught four problems the unit tests could not:
+the stepper pointed at the wrong step after a halt, approved agents showed a review
+instead of the verdict, the halt message was too long, and an internal code
+(`sender_paused`) was shown to the user.
+
+**Also fixed:** if the port was taken, the server printed that it was running when it was
+not. It now reports the problem and exits. It also listens on this machine only.

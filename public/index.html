@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Network Control</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='7' r='5' fill='%23257de0'/><circle cx='7' cy='24' r='5' fill='%23257de0'/><circle cx='25' cy='24' r='5' fill='%23257de0'/></svg>">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Agent Network</h1>
+    <span id="network-status" class="network-status"></span>
+    <div class="topbar-actions">
+      <button id="run-task" class="button primary" type="button">Run task</button>
+      <button id="halt-network" class="button danger" type="button">Halt everything</button>
+    </div>
+  </header>
+  <p id="notice" class="notice" role="alert" hidden></p>
+
+  <main class="layout">
+    <section class="column" aria-labelledby="agents-title">
+      <h2 id="agents-title">Agents</h2>
+      <div id="agents"></div>
+    </section>
+
+    <section class="column" aria-labelledby="task-title">
+      <h2 id="task-title">Current task</h2>
+      <div id="run"></div>
+      <div id="report"></div>
+    </section>
+
+    <section class="column feed-column" aria-labelledby="feed-title">
+      <div class="feed-header">
+        <h2 id="feed-title">Live audit trail</h2>
+        <select id="feed-filter" aria-label="Filter the audit trail">
+          <option value="all">Everything</option>
+          <option value="decisions">Hide routine checks</option>
+          <option value="blocked">Only blocked and stopped</option>
+        </select>
+      </div>
+      <ol id="feed" class="feed"></ol>
+    </section>
+  </main>
+
+  <dialog id="profile" class="profile" aria-label="Agent profile"></dialog>
+</body>
+</html>

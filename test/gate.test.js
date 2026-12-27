@@ -101,10 +101,10 @@ test('a message outside the freshness window is rejected', () => {
 
 test('kill switch: a paused or killed agent cannot act, and can after reactivation', () => {
   setAgentStatus(db, lead.id, 'paused', 'test');
-  assert.equal(submit(db, offer()).reason, 'sender_paused');
+  assert.equal(submit(db, offer()).reason, 'agent_paused');
 
   setAgentStatus(db, lead.id, 'killed', 'test');
-  assert.equal(submit(db, offer()).reason, 'sender_killed');
+  assert.equal(submit(db, offer()).reason, 'agent_killed');
 
   setAgentStatus(db, lead.id, 'active', 'test');
   assert.equal(submit(db, offer()).ok, true);

@@ -145,7 +145,7 @@ function checkNetworkIsRunning({ db, sender }) {
 function checkSenderIsActive({ sender }) {
   if (sender.status === 'active') return null;
   return {
-    reason: `sender_${sender.status}`,
+    reason: `agent_${sender.status}`,
     reasoning: `Rejected: ${sender.name} is ${sender.status} and may not act until a human reactivates it.`,
   };
 }
@@ -181,6 +181,7 @@ function checkRecipient({ db, envelope }) {
     return {
       reason: 'recipient_unavailable',
       reasoning: `Rejected: the recipient ${recipient.name} is ${recipient.status}.`,
+      detail: { recipient: recipient.id },
     };
   }
   return null;

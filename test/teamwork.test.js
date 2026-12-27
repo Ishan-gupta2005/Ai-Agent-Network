@@ -18,7 +18,7 @@ beforeEach(() => {
   agents = Object.fromEntries(seedNetwork(db).map((agent) => [agent.name, agent]));
 });
 
-const run = (options) => runQuizReport(db, { stepDelayMs: 0, ...options });
+const run = (options) => runQuizReport(db, { delays: { stepMs: 0, workMs: 0 }, ...options });
 const send = (agent, type, payload, to = null) => submit(db, signAs(db, agent.id, { type, payload, to }));
 
 /** Run `action` the first time an event of `type` by `agent` appears. */

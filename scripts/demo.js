@@ -4,7 +4,6 @@
 // Add `--fast` to skip the pauses between steps.
 
 import { styleText } from 'node:util';
-import { config } from '../src/config.js';
 import { openDb } from '../src/db.js';
 import { subscribe } from '../src/audit.js';
 import { getAgent, setAgentStatus } from '../src/registry.js';
@@ -12,7 +11,8 @@ import { seedNetwork } from '../src/seed.js';
 import { explain } from '../src/trust.js';
 import { runQuizReport } from '../src/tasks/quizReport.js';
 
-const stepDelayMs = process.argv.includes('--fast') ? 0 : config.task.stepDelayMs;
+const pauseMs = process.argv.includes('--fast') ? 0 : 700;
+const delays = { stepMs: pauseMs, workMs: pauseMs };
 const db = openDb(':memory:');
 const agents = seedNetwork(db);
 const quill = agents.find((agent) => agent.name === 'Quill');
@@ -20,7 +20,7 @@ const quill = agents.find((agent) => agent.name === 'Quill');
 subscribe(printEvent);
 
 heading('SCENE 1: three agents produce a class report');
-const first = await runQuizReport(db, { stepDelayMs });
+const first = await runQuizReport(db, { delays });
 printReport(first);
 printTrust(explain(db, quill.id));
 
@@ -30,7 +30,7 @@ const stopWatching = subscribe((event) => {
     setAgentStatus(db, quill.id, 'paused', 'Human pressed the kill switch mid-task');
   }
 });
-const second = await runQuizReport(db, { stepDelayMs });
+const second = await runQuizReport(db, { delays });
 stopWatching();
 console.log(`\nTask status: ${styleText('bold', second.status)}`);
 console.log(`Grader in scene 1: ${first.report?.team.grader}. Grader in scene 2: ${second.report?.team.grader}.`);

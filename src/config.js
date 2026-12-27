@@ -4,6 +4,8 @@
 export const config = {
   server: {
     port: Number(process.env.PORT) || 3000,
+    // This machine only: the dashboard controls have no login.
+    host: '127.0.0.1',
   },
 
   db: {
@@ -90,7 +92,11 @@ export const config = {
 
   task: {
     maxAttemptsPerSubtask: 3,
-    stepDelayMs: 700, // slows the agents down so a human can watch and intervene
+    // Slow the agents down so a human can watch and intervene.
+    delays: {
+      stepMs: 900, // between steps
+      workMs: 4000, // while a worker is busy: the window for hitting Pause
+    },
   },
 
   report: {
