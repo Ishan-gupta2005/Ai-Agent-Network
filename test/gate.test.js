@@ -4,9 +4,10 @@ import { config } from '../src/config.js';
 import { openDb } from '../src/db.js';
 import { createEnvelope, generateKeypair } from '../src/identity.js';
 import { enrollAgent, signAs } from '../src/keystore.js';
-import { registerOwner, setAgentStatus } from '../src/registry.js';
+import { registerOwner, setAgentStatus, setNetworkHalted } from '../src/registry.js';
 import { submit } from '../src/network.js';
 import { listEvents } from '../src/audit.js';
+import { getTrust, recordTrackRecord } from '../src/trust.js';
 
 let db, lead, grader, intruder;
 
@@ -24,8 +25,9 @@ beforeEach(() => {
     name: 'Quill',
     ownerId: 'school',
     capabilities: { grading: 0.9 },
-    scopes: ['task:work'],
+    scopes: ['task:work', 'quiz:read', 'grades:write'],
   });
+  recordTrackRecord(db, { agentId: grader.id, weight: 9 }); // trusted enough to be hired
   intruder = enrollAgent(db, {
     name: 'Mallory',
     ownerId: 'shady',
@@ -35,18 +37,18 @@ beforeEach(() => {
 });
 
 function offer(overrides = {}) {
-  return signAs(db, lead.id, { to: grader.id, type: 'task.offer', payload: { job: 'grade quiz' }, ...overrides });
+  return signAs(db, lead.id, { to: grader.id, type: 'task.offer', payload: { capability: 'grading', input: {} }, ...overrides });
 }
 
-function lastEvent() {
-  return listEvents(db).at(-1);
+function lastGateEvent() {
+  return listEvents(db).findLast((event) => event.type.startsWith('gate.'));
 }
 
 test('a properly signed, in-scope message is accepted and audited', () => {
   const result = submit(db, offer());
   assert.equal(result.ok, true);
-  assert.equal(lastEvent().type, 'gate.accepted');
-  assert.equal(lastEvent().actor, lead.id);
+  assert.equal(lastGateEvent().type, 'gate.accepted');
+  assert.equal(lastGateEvent().actor, lead.id);
 });
 
 test('impersonation by a registered agent is rejected and the real signer is named', () => {
@@ -57,7 +59,18 @@ test('impersonation by a registered agent is rejected and the real signer is nam
   assert.equal(result.reason, 'bad_signature');
   assert.equal(result.detail.claimedSender, lead.id);
   assert.equal(result.detail.signedBy, intruder.id);
-  assert.match(lastEvent().reasoning, /Mallory is impersonating Orion/);
+  assert.match(lastGateEvent().reasoning, /Mallory is impersonating Orion/);
+});
+
+test('a forger loses trust and its victim does not', () => {
+  const victimBefore = getTrust(db, lead.id);
+  const forged = signAs(db, intruder.id, { from: lead.id, to: grader.id, type: 'task.offer' });
+  submit(db, forged);
+  assert.equal(getTrust(db, intruder.id), 11.8);
+  assert.equal(getTrust(db, lead.id), victimBefore);
+
+  submit(db, forged); // the same forged message sent again is not a second offence
+  assert.equal(getTrust(db, intruder.id), 11.8);
 });
 
 test('impersonation with an unregistered key is rejected but cannot be attributed', () => {
@@ -76,7 +89,9 @@ test('a message altered after signing is rejected', () => {
 test('replaying a genuine message is rejected the second time', () => {
   const genuine = offer();
   assert.equal(submit(db, genuine).ok, true);
+  const senderTrust = getTrust(db, lead.id);
   assert.equal(submit(db, genuine).reason, 'replay');
+  assert.equal(getTrust(db, lead.id), senderTrust, 'the sender is the victim of a replay, not the culprit');
 });
 
 test('a message outside the freshness window is rejected', () => {
@@ -92,6 +107,13 @@ test('kill switch: a paused or killed agent cannot act, and can after reactivati
   assert.equal(submit(db, offer()).reason, 'sender_killed');
 
   setAgentStatus(db, lead.id, 'active', 'test');
+  assert.equal(submit(db, offer()).ok, true);
+});
+
+test('a network-wide halt stops every agent until a human resumes it', () => {
+  setNetworkHalted(db, true, 'test');
+  assert.equal(submit(db, offer()).reason, 'network_halted');
+  setNetworkHalted(db, false, 'test');
   assert.equal(submit(db, offer()).ok, true);
 });
 
@@ -117,14 +139,14 @@ test('a message to a paused recipient is refused', () => {
 });
 
 test('malformed input is rejected without crashing the gate', () => {
-  for (const junk of [null, 'hello', {}, { from: lead.id }]) {
+  for (const junk of [null, 'hello', {}, { from: lead.id }, { ...offer(), payload: null }]) {
     assert.equal(submit(db, junk).reason, 'malformed');
   }
 });
 
 test('every rejection is written to the audit trail with its reason', () => {
   submit(db, offer({ type: 'bank.transfer' }));
-  const event = lastEvent();
+  const event = lastGateEvent();
   assert.equal(event.type, 'gate.rejected');
   assert.equal(event.detail.reason, 'unknown_action');
   assert.ok(event.reasoning.length > 0);

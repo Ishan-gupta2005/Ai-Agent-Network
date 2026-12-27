@@ -4,6 +4,7 @@
 
 import { enrollAgent } from './keystore.js';
 import { registerOwner, setAgentStatus } from './registry.js';
+import { recordTrackRecord } from './trust.js';
 
 const OWNERS = [
   { id: 'maple-grove', name: 'Maple Grove School' },
@@ -15,24 +16,29 @@ const OWNERS = [
 
 const WORKER = ['task:work', 'review:write'];
 
+// `history` is the weight of good past work each agent starts with. It is synthetic,
+// and is shown as such in the trust breakdown.
 const AGENTS = [
   {
     name: 'Orion',
     ownerId: 'maple-grove',
     capabilities: { coordination: 0.9 },
     scopes: ['task:delegate', 'review:write', 'quiz:read', 'grades:read'],
+    history: 12,
   },
   {
     name: 'Quill',
     ownerId: 'gradeworks',
     capabilities: { grading: 0.95 },
     scopes: [...WORKER, 'quiz:read', 'grades:write'],
+    history: 9,
   },
   {
     name: 'Tally',
     ownerId: 'brightpath',
     capabilities: { grading: 0.8 },
     scopes: [...WORKER, 'quiz:read', 'grades:write'],
+    history: 6,
   },
   {
     // Skilled, but its owner never granted access to answer sheets.
@@ -40,6 +46,7 @@ const AGENTS = [
     ownerId: 'open-classroom',
     capabilities: { grading: 0.9 },
     scopes: [...WORKER, 'grades:write'],
+    history: 9,
   },
   {
     // Fully qualified, but paused by a human.
@@ -47,6 +54,7 @@ const AGENTS = [
     ownerId: 'gradeworks',
     capabilities: { grading: 0.85 },
     scopes: [...WORKER, 'quiz:read', 'grades:write'],
+    history: 12,
     status: 'paused',
   },
   {
@@ -54,12 +62,14 @@ const AGENTS = [
     ownerId: 'insight',
     capabilities: { analysis: 0.9 },
     scopes: [...WORKER, 'grades:read', 'analysis:write'],
+    history: 8,
   },
   {
     name: 'Sage',
     ownerId: 'brightpath',
     capabilities: { analysis: 0.75 },
     scopes: [...WORKER, 'grades:read', 'analysis:write'],
+    history: 4,
   },
 ];
 
@@ -67,8 +77,9 @@ const AGENTS = [
 export function seedNetwork(db) {
   for (const owner of OWNERS) registerOwner(db, owner);
 
-  return AGENTS.map(({ status, ...profile }) => {
+  return AGENTS.map(({ status, history, ...profile }) => {
     const agent = enrollAgent(db, profile);
+    recordTrackRecord(db, { agentId: agent.id, weight: history });
     return status ? setAgentStatus(db, agent.id, status, 'Seeded as paused for the demo') : agent;
   });
 }

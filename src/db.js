@@ -5,7 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const TABLES = ['events', 'nonces', 'keystore', 'agents', 'owners'];
+// Children before parents, so foreign keys allow the drops.
+const TABLES = ['events', 'nonces', 'keystore', 'evidence', 'contracts', 'tasks', 'settings', 'agents', 'owners'];
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS owners (
@@ -38,6 +39,49 @@ const SCHEMA = `
     nonce    TEXT NOT NULL,
     seen_at  INTEGER NOT NULL,
     PRIMARY KEY (agent_id, nonce)
+  );
+
+  -- One human-requested job, coordinated by a lead agent.
+  CREATE TABLE IF NOT EXISTS tasks (
+    id         TEXT PRIMARY KEY,
+    title      TEXT NOT NULL,
+    lead_id    TEXT NOT NULL REFERENCES agents(id),
+    status     TEXT NOT NULL,                -- running | completed | failed | halted
+    report     TEXT,                         -- JSON
+    created_at INTEGER NOT NULL
+  );
+
+  -- One subtask, agreed between a requester and a worker.
+  CREATE TABLE IF NOT EXISTS contracts (
+    id           TEXT PRIMARY KEY,
+    task_id      TEXT REFERENCES tasks(id),
+    requester_id TEXT NOT NULL REFERENCES agents(id),
+    worker_id    TEXT NOT NULL REFERENCES agents(id),
+    capability   TEXT NOT NULL,
+    status       TEXT NOT NULL,              -- offered | accepted | submitted | completed | rejected | cancelled
+    input        TEXT NOT NULL,              -- JSON
+    output       TEXT,                       -- JSON
+    created_at   INTEGER NOT NULL
+  );
+
+  -- One row per fact that affects an agent's trust. The score is always computed from these.
+  CREATE TABLE IF NOT EXISTS evidence (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_id TEXT NOT NULL REFERENCES agents(id),
+    kind       TEXT NOT NULL,                -- track_record | verified_work | review | security_strike
+    weight     REAL NOT NULL,
+    quality    REAL NOT NULL,                -- 0 (bad) to 1 (good)
+    source_id  TEXT NOT NULL,                -- agent that vouches for this fact, or 'network'
+    ref        TEXT NOT NULL,                -- contract id or message nonce
+    note       TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (subject_id, kind, source_id, ref) -- the same fact never counts twice
+  );
+
+  -- Network-wide switches, such as the global halt.
+  CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
   );
 
   -- Append-only audit trail: every decision the network makes, with its reasoning.

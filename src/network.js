@@ -1,11 +1,14 @@
 // THE GATE. Every agent action enters the network through submit().
 // A message is accepted only if it passes every check below, in order.
 // Accepted or rejected, the decision and its reasoning go into the audit trail.
+// An accepted message is then carried out by its action (see actions.js).
 
 import { config } from './config.js';
 import { verifyEnvelope } from './identity.js';
-import { getAgent, listAgents } from './registry.js';
+import { getAgent, isNetworkHalted, listAgents } from './registry.js';
 import { record } from './audit.js';
+import { recordStrike } from './trust.js';
+import { ACTIONS } from './actions.js';
 
 // The order is the policy: prove who is speaking first, then decide what they may do.
 const CHECKS = [
@@ -14,14 +17,16 @@ const CHECKS = [
   checkSignature,
   checkFreshness,
   checkNotReplayed,
+  checkNetworkIsRunning,
   checkSenderIsActive,
   checkScope,
   checkRecipient,
+  checkActionRules,
 ];
 
 /**
  * Submit a signed envelope to the network.
- * Returns { ok: true, envelope } or { ok: false, reason, reasoning, detail }.
+ * Returns { ok: true, envelope, result } or { ok: false, reason, reasoning, detail }.
  */
 export function submit(db, envelope) {
   const ctx = { db, envelope, now: Date.now(), sender: null };
@@ -35,6 +40,9 @@ export function submit(db, envelope) {
         reasoning: rejection.reasoning,
         detail: { reason: rejection.reason, messageType: envelope?.type, ...rejection.detail },
       });
+      if (rejection.strike) {
+        recordStrike(db, { agentId: rejection.strike, reason: rejection.reason, nonce: envelope.nonce });
+      }
       return { ok: false, detail: {}, ...rejection };
     }
   }
@@ -45,10 +53,11 @@ export function submit(db, envelope) {
     reasoning: `Accepted "${envelope.type}" from ${ctx.sender.name}: signature valid, message fresh, sender active and holding the required scope.`,
     detail: { messageType: envelope.type, to: envelope.to, nonce: envelope.nonce },
   });
-  return { ok: true, envelope };
+  return { ok: true, envelope, result: ACTIONS[envelope.type].apply(ctx) };
 }
 
-// ---- Checks. Each returns null to pass, or { reason, reasoning, detail? } to reject. ----
+// ---- Checks. Each returns null to pass, or { reason, reasoning, detail?, strike? } to reject.
+// `strike` names an agent whose own key proves it broke the rules; it loses trust. ----
 
 function checkShape({ envelope }) {
   const e = envelope;
@@ -58,6 +67,7 @@ function checkShape({ envelope }) {
     typeof e.from === 'string' &&
     (e.to === null || typeof e.to === 'string') &&
     typeof e.type === 'string' &&
+    e.payload !== null &&
     typeof e.payload === 'object' &&
     typeof e.nonce === 'string' &&
     Number.isFinite(e.ts) &&
@@ -89,6 +99,7 @@ function checkSignature({ db, envelope, sender }) {
     reason: 'bad_signature',
     reasoning: `Rejected: the message claims to be from ${sender.name}, but the signature does not match ${sender.name}'s registered key. ${attribution}`,
     detail: { claimedSender: sender.id, signedBy: signer?.id ?? null },
+    strike: signer?.id,
   };
 }
 
@@ -103,6 +114,7 @@ function checkFreshness({ envelope, sender, now }) {
 }
 
 // Passing this check records the nonce, so the same envelope can never pass twice.
+// No strike here: a replayed message carries the victim's signature, not the replayer's.
 function checkNotReplayed({ db, envelope, sender, now }) {
   const seen = db
     .prepare('SELECT 1 FROM nonces WHERE agent_id = ? AND nonce = ?')
@@ -119,6 +131,14 @@ function checkNotReplayed({ db, envelope, sender, now }) {
   // Anything older than twice the skew window is already rejected as stale, so forget it.
   db.prepare('DELETE FROM nonces WHERE seen_at < ?').run(now - 2 * config.gate.maxClockSkewMs);
   return null;
+}
+
+function checkNetworkIsRunning({ db, sender }) {
+  if (!isNetworkHalted(db)) return null;
+  return {
+    reason: 'network_halted',
+    reasoning: `Rejected: a human has halted the whole network, so ${sender.name} may not act.`,
+  };
 }
 
 // The kill switch. A human sets the status; the gate enforces it on every message.
@@ -143,6 +163,7 @@ function checkScope({ envelope, sender }) {
     reason: 'scope_denied',
     reasoning: `Rejected: "${envelope.type}" requires the scope "${action.scope}", which ${sender.name}'s owner has not granted.`,
     detail: { requiredScope: action.scope, heldScopes: sender.scopes },
+    strike: sender.id,
   };
 }
 
@@ -163,4 +184,9 @@ function checkRecipient({ db, envelope }) {
     };
   }
   return null;
+}
+
+// Rules specific to one message type, such as "only the hired worker may submit".
+function checkActionRules(ctx) {
+  return ACTIONS[ctx.envelope.type].check(ctx);
 }

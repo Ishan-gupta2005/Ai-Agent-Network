@@ -84,6 +84,19 @@ export function setAgentStatus(db, id, status, reason = 'No reason given') {
   return getAgent(db, id);
 }
 
+/** The big red button: while halted, the gate refuses every agent on the network. */
+export function setNetworkHalted(db, halted, reason = 'No reason given') {
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('halted', ?)").run(String(halted));
+  record(db, {
+    type: halted ? 'network.halted' : 'network.resumed',
+    reasoning: `A human ${halted ? 'halted' : 'resumed'} the whole network. Reason: ${reason}`,
+  });
+}
+
+export function isNetworkHalted(db) {
+  return db.prepare("SELECT value FROM settings WHERE key = 'halted'").get()?.value === 'true';
+}
+
 function toProfile(row) {
   return {
     id: row.id,

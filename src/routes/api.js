@@ -4,18 +4,24 @@ import { Router } from 'express';
 import { config } from '../config.js';
 import { getAgent, listAgents } from '../registry.js';
 import { listEvents } from '../audit.js';
+import { explain, getTrust } from '../trust.js';
 
 export function createApi(db) {
   const api = Router();
 
   api.get('/agents', (req, res) => {
-    res.json(listAgents(db).map(describe));
+    res.json(listAgents(db).map((agent) => describe(db, agent)));
   });
 
   api.get('/agents/:id', (req, res) => {
     const agent = getAgent(db, req.params.id);
     if (!agent) return res.status(404).json({ error: 'No such agent' });
-    res.json(describe(agent));
+    res.json(describe(db, agent));
+  });
+
+  api.get('/agents/:id/trust', (req, res) => {
+    if (!getAgent(db, req.params.id)) return res.status(404).json({ error: 'No such agent' });
+    res.json(explain(db, req.params.id));
   });
 
   api.get('/events', (req, res) => {
@@ -25,10 +31,11 @@ export function createApi(db) {
   return api;
 }
 
-/** A profile with each scope spelled out in plain English for the reader. */
-function describe(agent) {
+/** A profile with its trust score, and each scope spelled out in plain English. */
+function describe(db, agent) {
   return {
     ...agent,
+    trust: getTrust(db, agent.id),
     scopes: agent.scopes.map((scope) => ({ scope, allows: config.scopes[scope] })),
   };
 }

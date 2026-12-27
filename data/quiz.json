@@ -1,0 +1,42 @@
+{
+  "title": "Grade 6 Science: Unit 3 Quiz",
+  "note": "Synthetic data. No real students.",
+  "questions": [
+    {"id":"Q1","topic":"Water Cycle","text":"What is it called when liquid water turns into vapour?","options":["Condensation","Evaporation","Precipitation","Collection"],"answer":"B"},
+    {"id":"Q2","topic":"Water Cycle","text":"Clouds form when water vapour does what?","options":["Evaporates","Freezes solid","Condenses","Boils"],"answer":"C"},
+    {"id":"Q3","topic":"Food Chains","text":"Which of these is a producer?","options":["Grass","Rabbit","Fox","Mushroom"],"answer":"A"},
+    {"id":"Q4","topic":"Food Chains","text":"What does a decomposer do?","options":["Hunts prey","Makes its own food","Breaks down dead matter","Pollinates flowers"],"answer":"C"},
+    {"id":"Q5","topic":"States of Matter","text":"Which state has a fixed volume but no fixed shape?","options":["Solid","Gas","Plasma","Liquid"],"answer":"D"},
+    {"id":"Q6","topic":"States of Matter","text":"Melting changes a solid into what?","options":["A gas","A liquid","A crystal","A vapour"],"answer":"B"},
+    {"id":"Q7","topic":"Forces","text":"Which force slows a sliding box?","options":["Friction","Magnetism","Gravity","Buoyancy"],"answer":"A"},
+    {"id":"Q8","topic":"Forces","text":"Balanced forces on a still object make it do what?","options":["Speed up","Fall","Spin","Stay still"],"answer":"D"},
+    {"id":"Q9","topic":"Solar System","text":"Which planet is closest to the Sun?","options":["Venus","Earth","Mercury","Mars"],"answer":"C"},
+    {"id":"Q10","topic":"Solar System","text":"What causes day and night?","options":["The Moon's orbit","Earth's rotation","Earth's orbit","Clouds"],"answer":"B"}
+  ],
+  "sheets": [
+    {"studentId":"S01","answers":["B","C","A","C","D","A","A","D","C","B"]},
+    {"studentId":"S02","answers":["B","C","A","A","D","B","D","A","C","B"]},
+    {"studentId":"S03","answers":["B","C","B","C","B","C","A","D","D","B"]},
+    {"studentId":"S04","answers":["B","C","D","B","C","D",null,"D","C","A"]},
+    {"studentId":"S05","answers":["B","C","A","A","C","B","B","C",null,"C"]},
+    {"studentId":"S06","answers":["B","C","C","C","D","B","B","D","C","C"]},
+    {"studentId":"S07","answers":["B","C","A","C","D","B","A","D","C","B"]},
+    {"studentId":"S08","answers":["B","C","A","B","A","A","A","C","A","B"]},
+    {"studentId":"S09","answers":["A","C","A","C","B","D","C","B","C","B"]},
+    {"studentId":"S10","answers":["B","C","A","C","A","B","B","D","C","D"]},
+    {"studentId":"S11","answers":["B","C","A","A","B","B","B","A","C","B"]},
+    {"studentId":"S12","answers":["B","C","A","A",null,"C","C","B","C","B"]},
+    {"studentId":"S13","answers":["B","C","A","C","A","C","A","B","C","B"]},
+    {"studentId":"S14","answers":["C","C",null,"A","D","D","D","D","C","B"]},
+    {"studentId":"S15","answers":["B","D","A","C","C","B",null,"C","C","D"]},
+    {"studentId":"S16","answers":["B","D","A","D","D","B","B","B","C","C"]},
+    {"studentId":"S17","answers":["B","C","A","C","B","B","C","D","C","B"]},
+    {"studentId":"S18","answers":["B","C","A","C","D","B","A","C","C","B"]},
+    {"studentId":"S19","answers":["B","C","A","B","D","D","D","D","C","B"]},
+    {"studentId":"S20","answers":["A","B","A","B","A","C","A","C","C","B"]},
+    {"studentId":"S21","answers":["B","C","A","C","D","B","D","D","C","B"]},
+    {"studentId":"S22","answers":["B","C","A","C","C","B","A","A","C","C"]},
+    {"studentId":"S23","answers":["C","C","A","C","D","A","B",null,"C","D"]},
+    {"studentId":"S24","answers":["A","C","C","C","C","C","C","B","A","A"]}
+  ]
+}

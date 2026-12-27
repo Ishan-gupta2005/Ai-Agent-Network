@@ -45,3 +45,20 @@ field *after* signing. That is tampering, and it meant the gate could not name t
 real signer. A real impersonator signs a message that already claims the victim's id.
 The test was corrected to do that, and the gate then named the forger as designed.
 The gate code itself did not change.
+
+## 4. Milestone 2 build (2026-12-28)
+
+**Asked for:** trust engine, discovery, the three-agent quiz task with deterministic
+verification, kill-switch enforcement mid-task, `npm run demo`, and a clean
+`explain()` breakdown for any agent's trust.
+
+**Changed from the approved plan, by the AI during the build:**
+
+| Plan | Problem found | Change |
+|---|---|---|
+| Verified work always has weight 3 | An attacker could register its own fake requester and approve its own work at full weight, bypassing the review defenses | Weight is scaled by the requester's credibility, and is 0 for the same owner, exactly as for reviews |
+| A replayed message earns a security strike | A replay carries the victim's signature, so the strike would punish the victim | Replays are rejected with no strike |
+| Failed work scored by its quality | Work that was 87% right but rejected could still raise trust | Rejected work counts as quality 0 |
+
+**Caught during the build:** the canary sheets first sat out of order in the pile, so a
+cheating grader could have spotted them by position. The pile is now shuffled.
