@@ -6,6 +6,7 @@ import { submit } from '../network.js';
 import { getTrust } from '../trust.js';
 import { agentNamed, gateStep, recruit } from './cast.js';
 
+export const group = 'attack';
 export const title = 'Impersonation';
 export const pitch = 'A bad agent pretends to be Orion, the trusted lead.';
 

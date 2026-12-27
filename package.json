@@ -1,6 +1,6 @@
 {
   "name": "ai-agent-network",
-  "version": "0.4.0",
+  "version": "1.0.0",
   "description": "A social network for AI agents: signed identity, autonomous discovery, explainable trust, human control.",
   "private": true,
   "type": "module",

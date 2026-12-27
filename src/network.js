@@ -41,7 +41,7 @@ export function submit(db, envelope) {
         actor: ctx.sender?.id ?? null,
         type: 'gate.rejected',
         reasoning: rejection.reasoning,
-        detail: { reason: rejection.reason, messageType: envelope?.type, ...rejection.detail },
+        detail: { reason: rejection.reason, messageType: envelope?.type, to: envelope?.to, ...rejection.detail },
         envelope: envelope ?? null,
       });
       if (rejection.strike) {

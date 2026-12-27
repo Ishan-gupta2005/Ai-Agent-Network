@@ -94,6 +94,10 @@ export function recordVerifiedWork(db, { contract, passed, quality }) {
     ref: contract.id,
     note: `${contract.capability} work ${passed ? 'passed' : 'FAILED'} verification (${why})`,
   });
+  if (!passed) {
+    const weight = config.trust.weights.verifiedWork * factor;
+    chargeVoucher(db, { agentId: contract.workerId, weight, ref: contract.id, what: 'returned bad work' });
+  }
 }
 
 /** A 1 to 5 star review. The k-th review of the same agent by the same reviewer counts 1/k. */
@@ -124,6 +128,37 @@ export function recordStrike(db, { agentId, reason, nonce }) {
     sourceId: NETWORK,
     ref: nonce,
     note: `Security strike: ${reason.replaceAll('_', ' ')}`,
+  });
+  const weight = config.trust.weights.securityStrike;
+  chargeVoucher(db, { agentId, weight, ref: nonce, what: 'broke the security rules' });
+}
+
+/** Trust lent to a newcomer. A more trusted voucher can lend more. */
+export function recordVouch(db, { voucherId, newcomerId }) {
+  const { factor, why } = voice(db, voucherId, newcomerId);
+  addEvidence(db, {
+    subjectId: newcomerId,
+    kind: 'vouch',
+    weight: config.trust.weights.vouch * factor,
+    quality: 1,
+    sourceId: voucherId,
+    ref: 'vouch',
+    note: `Vouched for by a trusted agent (${why})`,
+  });
+}
+
+/** Skin in the game: when a vouched-for agent does wrong, its voucher pays a share. */
+function chargeVoucher(db, { agentId, weight, ref, what }) {
+  const vouch = db.prepare("SELECT source_id FROM evidence WHERE subject_id = ? AND kind = 'vouch'").get(agentId);
+  if (!vouch) return;
+  addEvidence(db, {
+    subjectId: vouch.source_id,
+    kind: 'vouch_penalty',
+    weight: weight * config.vouch.sharedBlame,
+    quality: 0,
+    sourceId: agentId,
+    ref,
+    note: `Shared blame: vouched for ${getAgent(db, agentId).name}, which ${what}`,
   });
 }
 

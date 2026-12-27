@@ -9,7 +9,7 @@ import { dirname } from 'node:path';
 const TABLES = ['events', 'nonces', 'keystore', 'evidence', 'contracts', 'tasks', 'settings', 'agents', 'owners'];
 
 // Raise this whenever the schema changes, so an old database file is noticed.
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS owners (
@@ -72,7 +72,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS evidence (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     subject_id TEXT NOT NULL REFERENCES agents(id),
-    kind       TEXT NOT NULL,                -- track_record | verified_work | review | security_strike
+    kind       TEXT NOT NULL,                -- track_record | verified_work | review | security_strike | vouch | vouch_penalty
     weight     REAL NOT NULL,
     quality    REAL NOT NULL,                -- 0 (bad) to 1 (good)
     source_id  TEXT NOT NULL,                -- agent that vouches for this fact, or 'network'
@@ -89,15 +89,18 @@ const SCHEMA = `
   );
 
   -- Append-only audit trail: every decision the network makes, with its reasoning.
+  -- Each row's hash covers its content and the previous row's hash (see audit.js).
   CREATE TABLE IF NOT EXISTS events (
-    seq       INTEGER PRIMARY KEY AUTOINCREMENT,
+    seq       INTEGER PRIMARY KEY,
     ts        INTEGER NOT NULL,
     actor     TEXT,
     type      TEXT NOT NULL,
     reasoning TEXT NOT NULL,
     detail    TEXT NOT NULL,                 -- JSON
     envelope  TEXT,                          -- JSON: the signed message, for gate decisions
-    cause     INTEGER                        -- seq of the gate decision that led to this event
+    cause     INTEGER,                       -- seq of the gate decision that led to this event
+    prev_hash TEXT NOT NULL,
+    hash      TEXT NOT NULL
   );
 `;
 

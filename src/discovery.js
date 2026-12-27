@@ -1,17 +1,20 @@
 // Discovery: given a skill, rank every agent that offers it and say why.
 // Hard rules decide who is eligible; trust and skill level decide the order.
+// One exception to the order: a newcomer someone vouched for gets one trial job first.
+// Without it, a newcomer would always rank last and never get the chance to prove itself.
 
 import { config } from './config.js';
 import { getAgent, listAgents } from './registry.js';
 import { getTrust } from './trust.js';
 import { record } from './audit.js';
+import { trialVoucher } from './vouching.js';
 
 /** Rank candidates for `capability`, best first. Ineligible agents are listed with the reason. */
 export function discover(db, { requesterId, capability, exclude = [] }) {
   const candidates = listAgents(db)
     .filter((agent) => agent.id !== requesterId && capability in agent.capabilities)
     .map((agent) => assess(db, agent, capability, exclude))
-    .sort(byEligibilityThenScore);
+    .sort(byRank);
 
   record(db, {
     actor: requesterId,
@@ -43,6 +46,7 @@ export function assess(db, agent, capability, exclude = []) {
     name: agent.name,
     trust,
     fit,
+    trialVoucher: trialVoucher(db, agent.id)?.name ?? null,
     score: Number((trustWeight * trust + fitWeight * fit * 100).toFixed(1)),
     eligible: blockers.length === 0,
     blockers,
@@ -50,12 +54,13 @@ export function assess(db, agent, capability, exclude = []) {
 }
 
 // Names break exact ties, so the same network state always gives the same choice.
-function byEligibilityThenScore(a, b) {
-  return b.eligible - a.eligible || b.score - a.score || a.name.localeCompare(b.name);
+function byRank(a, b) {
+  const onTrial = (candidate) => candidate.trialVoucher !== null;
+  return b.eligible - a.eligible || onTrial(b) - onTrial(a) || b.score - a.score || a.name.localeCompare(b.name);
 }
 
-function describe({ name, eligible, score, trust, fit, blockers }) {
-  return eligible
-    ? `${name}: match ${score} (trust ${trust}, skill ${fit}).`
-    : `${name}: ruled out, ${blockers.join('; ')}.`;
+function describe({ name, eligible, score, trust, fit, blockers, trialVoucher: voucher }) {
+  if (!eligible) return `${name}: ruled out, ${blockers.join('; ')}.`;
+  const trial = voucher ? `trial job, vouched for by ${voucher}, ` : '';
+  return `${name}: ${trial}match ${score} (trust ${trust}, skill ${fit}).`;
 }

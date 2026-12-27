@@ -100,9 +100,40 @@ cards, plus a way to inspect the real signed envelope behind an event.
 test weakens two defenses to prove the cards then admit defeat. A cheating agent keeps
 cheating if it is hired again. Kill asks for confirmation in the dashboard.
 
-**Caught by looking at screenshots, not by the tests:** the audit trail listed forged
-messages under the victim's name. The gate now records whoever really signed, and the
-feed says "Mallory, posing as Orion". Report cards also showed the word "undefined".
+**The most important bug: the audit trail blamed the victim.** When Mallory forged a message
+from Orion, the gate rejected it and punished Mallory, but the audit trail listed the event
+under Orion, because it copied the name the message claimed. All tests passed. It was
+noticed only by looking at a screenshot. The gate now records whoever really signed, the
+feed says "Mallory, posing as Orion", and a test covers it.
+
+**Also seen in a screenshot:** report cards showed the word "undefined".
 
 **Caught by the tests:** one new API test was a race that failed under load. The window
 for pressing Pause in that test was widened, and the suite was repeated to confirm.
+
+## 8. Milestone 5 build (2026-12-28)
+
+**Asked for:** vouching with a runnable betrayal, a hash-chained audit log with a verify
+button, a reset button, and dashboard polish: tabs, a live gate strip, status pills,
+counters and thin scrollbars.
+
+**My decision:** patient sockpuppets stay a documented limitation, not a fix. They have to do
+real work to gain influence, and it makes a good live change.
+
+**Added by the AI to make the design work:**
+
+| Gap in the request | Addition |
+|---|---|
+| A vouch made a newcomer eligible, but established agents still outranked it, so it never got work | One trial job ahead of the normal ranking |
+| Showing only the betrayal would not show why vouching helps | A second scenario with an honest newcomer |
+| A hash chain cannot show that its newest events were deleted | The dashboard sends the last event it saw, and the server must still have it |
+
+**Caught during the build:**
+
+- A new test assumed that repeated betrayals would leave nobody able to vouch. Running 14
+  in a row showed that vouchers earn their trust back. The test was wrong, and the finding
+  went into the README as a limitation.
+- In the browser, the gate strip scrolled out of sight just as an attack report appeared.
+  The strip and the tabs now stay in view.
+- The event stream test failed because event ids now include part of the hash. That is
+  deliberate: after a reset, an old dashboard can tell that the log is a different one.

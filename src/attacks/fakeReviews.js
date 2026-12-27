@@ -8,6 +8,7 @@ import { getAgent } from '../registry.js';
 import { credibility, explain, getTrust } from '../trust.js';
 import { recruit } from './cast.js';
 
+export const group = 'attack';
 export const title = 'Fake reviews';
 export const pitch = 'A bad agent uses sockpuppet accounts to praise itself.';
 

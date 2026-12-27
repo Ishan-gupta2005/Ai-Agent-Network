@@ -2,6 +2,8 @@
 // No real people or organisations. The mix is deliberate, so discovery has
 // something to choose between and something to filter out.
 
+import { announceReset } from './audit.js';
+import { resetDb } from './db.js';
 import { enrollAgent } from './keystore.js';
 import { registerOwner, setAgentStatus } from './registry.js';
 import { recordTrackRecord } from './trust.js';
@@ -14,7 +16,7 @@ const OWNERS = [
   { id: 'insight', name: 'Insight Analytics' },
 ];
 
-const WORKER = ['task:work', 'review:write'];
+const WORKER = ['task:work', 'review:write', 'vouch:give'];
 
 // `history` is the weight of good past work each agent starts with. It is synthetic,
 // and is shown as such in the trust breakdown.
@@ -23,7 +25,7 @@ const AGENTS = [
     name: 'Orion',
     ownerId: 'maple-grove',
     capabilities: { coordination: 0.9 },
-    scopes: ['task:delegate', 'review:write', 'quiz:read', 'grades:read'],
+    scopes: ['task:delegate', 'review:write', 'vouch:give', 'quiz:read', 'grades:read'],
     history: 12,
   },
   {
@@ -82,4 +84,11 @@ export function seedNetwork(db) {
     recordTrackRecord(db, { agentId: agent.id, weight: history });
     return status ? setAgentStatus(db, agent.id, status, 'Seeded as paused for the demo') : agent;
   });
+}
+
+/** Wipe everything and start again from the starting roster. */
+export function resetNetwork(db) {
+  resetDb(db);
+  announceReset();
+  return seedNetwork(db);
 }

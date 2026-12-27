@@ -207,16 +207,23 @@ function shortlist({ events }, capability) {
     el(
       'ul',
       {},
-      ranking.detail.candidates.map(({ name, score, trust, fit, eligible, blockers }, i) =>
-        el(
+      ranking.detail.candidates.map((candidate, i) => {
+        const { name, score, trust, fit, eligible, blockers, trialVoucher } = candidate;
+        const trial = trialVoucher ? `trial job, vouched for by ${trialVoucher}, ` : '';
+        return el(
           'li',
           { class: eligible ? '' : 'out' },
+          rankPill(eligible, i),
           el('strong', {}, name),
-          eligible
-            ? ` ${i === 0 ? 'chosen, ' : ''}match ${score} (trust ${trust}, skill ${fit})`
-            : ` ruled out: ${blockers.join('; ')}`,
-        ),
-      ),
+          el('span', {}, eligible ? `${trial}match ${score} (trust ${trust}, skill ${fit})` : blockers.join('; ')),
+        );
+      }),
     ),
   );
+}
+
+function rankPill(eligible, position) {
+  if (!eligible) return el('span', { class: 'pill out' }, 'RULED OUT');
+  if (position === 0) return el('span', { class: 'pill chosen' }, 'CHOSEN');
+  return el('span', { class: 'pill' }, position === 1 ? 'RUNNER-UP' : 'ELIGIBLE');
 }

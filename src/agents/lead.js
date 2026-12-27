@@ -50,7 +50,8 @@ function findPartner({ db, leadId }, capability, tried) {
 
 /** Returns the contract, or null if the partner became unavailable since discovery. */
 function offerTo({ db, taskId, leadId }, partner, { capability, input, attempt }) {
-  const rank = attempt > 1 ? 'Next best match' : 'Best match';
+  const pick = attempt > 1 ? 'Next best match' : 'Best match';
+  const rank = partner.trialVoucher ? `Trial job for a newcomer ${partner.trialVoucher} vouched for,` : pick;
   const reasoning = `${rank} at ${partner.score}: trust ${partner.trust}, skill ${partner.fit}.`;
   try {
     return act(db, leadId, 'task.offer', { taskId, capability, input, attempt, reasoning }, partner.id);

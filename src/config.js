@@ -23,6 +23,7 @@ export const config = {
     'task:delegate': 'Find partners, offer subtasks, and judge their results',
     'task:work': 'Accept subtasks and submit results',
     'review:write': 'Review a partner after a completed contract',
+    'vouch:give': 'Vouch for a newcomer, sharing the blame if it misbehaves',
     'quiz:read': 'Read student answer sheets',
     'grades:write': 'Produce grades for answer sheets',
     'grades:read': 'Read graded results',
@@ -48,6 +49,7 @@ export const config = {
     'task.cancel': { scope: 'task:delegate' },
     'task.report': { scope: 'task:delegate' },
     'review.post': { scope: 'review:write' },
+    'vouch.give': { scope: 'vouch:give' },
   },
 
   // Only a human changes status. 'paused' can be resumed; 'killed' revokes the key for good.
@@ -63,11 +65,19 @@ export const config = {
       verifiedWork: 3,
       review: 1,
       securityStrike: 6,
+      vouch: 2,
     },
     // How much an agent's word about others counts: 0 at the floor, 1 at the ceiling.
     // The floor equals the newcomer score, so sockpuppets have no voice.
     credibilityFloor: 40,
     credibilityCeiling: 100,
+  },
+
+  // Vouching: a trusted agent lends a newcomer some trust, and shares the blame if it fails.
+  vouch: {
+    minVoucherTrust: 70, // at 70, a vouch lifts a newcomer from 40 to exactly 50
+    maxOpenVouches: 2, // untested newcomers one agent may back at a time
+    sharedBlame: 0.5, // share of the newcomer's penalty that also lands on the voucher
   },
 
   discovery: {

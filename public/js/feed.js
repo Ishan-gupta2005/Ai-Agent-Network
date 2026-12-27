@@ -20,7 +20,7 @@ const BADGES = {
   'task.completed': { tone: 'good', icon: '✓', label: 'Completed' },
   'task.halted': { tone: 'serious', icon: '■', label: 'Halted' },
   'task.failed': { tone: 'critical', icon: '✕', label: 'Failed' },
-  'attack.started': { tone: 'critical', icon: '⚠', label: 'Attack' },
+  'vouch.given': { tone: 'info', icon: '✋', label: 'Vouch' },
 };
 
 const STATUS_BADGES = {
@@ -53,7 +53,7 @@ export function renderFeed(events, agents, filter, actions) {
         'div',
         { class: 'event-meta' },
         badge(badgeFor(event)),
-        el('strong', {}, speakerOf(event, nameOf)),
+        el('strong', {}, speakerLabel(event, nameOf)),
         el('time', {}, new Date(event.ts).toLocaleTimeString([], { hour12: false })),
       ),
       el('p', {}, event.reasoning),
@@ -64,17 +64,30 @@ export function renderFeed(events, agents, filter, actions) {
 }
 
 /** Who is behind an event. A forged or copied message must not be pinned on its victim. */
-function speakerOf({ actor, detail }, nameOf) {
+export function speakerOf({ actor, detail }, nameOf) {
   if (detail.reason === 'bad_signature') {
-    return `${actor ? nameOf(actor) : 'Unknown key'}, posing as ${nameOf(detail.claimedSender)}`;
+    return { name: actor ? nameOf(actor) : 'Unknown key', note: `posing as ${nameOf(detail.claimedSender)}` };
   }
-  if (detail.reason === 'replay') return `Copy of ${nameOf(actor)}'s message`;
-  return nameOf(actor);
+  if (detail.reason === 'replay') return { name: 'Eavesdropper', note: `copying ${nameOf(actor)}'s message` };
+  return { name: nameOf(actor), note: null };
+}
+
+function speakerLabel(event, nameOf) {
+  const { name, note } = speakerOf(event, nameOf);
+  return note ? `${name}, ${note}` : name;
 }
 
 function badgeFor({ type, detail }) {
   if (type === 'contract.offered' && detail.reassigned) return { tone: 'warning', icon: '↻', label: 'Reassigned' };
   if (type === 'agent.status_changed') return STATUS_BADGES[detail.to];
+  if (type === 'attack.started') {
+    return detail.group === 'attack'
+      ? { tone: 'critical', icon: '⚠', label: 'Attack' }
+      : { tone: 'info', icon: '▶', label: 'Vouching' };
+  }
+  if (type === 'attack.finished' && detail.group === 'vouching') {
+    return { tone: detail.defended ? 'good' : 'critical', icon: detail.defended ? '✓' : '✕', label: 'Vouching result' };
+  }
   if (type === 'attack.finished') {
     return detail.defended
       ? { tone: 'good', icon: '✓', label: 'Attack stopped' }

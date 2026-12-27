@@ -12,7 +12,14 @@
   <header class="topbar">
     <h1>Agent Network</h1>
     <span id="network-status" class="network-status"></span>
+    <dl class="counters">
+      <div title="Signed messages the gate accepted"><dt>Signed</dt><dd id="count-signed">0</dd></div>
+      <div title="Messages the gate refused"><dt>Blocked</dt><dd id="count-blocked">0</dd></div>
+    </dl>
     <div class="topbar-actions">
+      <span id="audit-result" role="status"></span>
+      <button id="verify-log" class="button" type="button">Verify log</button>
+      <button id="reset-demo" class="button" type="button">Reset demo</button>
       <button id="run-task" class="button primary" type="button">Run task</button>
       <button id="halt-network" class="button danger" type="button">Halt everything</button>
     </div>
@@ -25,12 +32,21 @@
       <div id="agents"></div>
     </section>
 
-    <section class="column" aria-labelledby="task-title">
-      <h2>Attack the network</h2>
-      <div id="attacks"></div>
-      <h2 id="task-title">Current task</h2>
-      <div id="run"></div>
-      <div id="report"></div>
+    <section class="column center" aria-label="Activity">
+      <div class="center-head">
+        <div id="gate-strip" class="gate-strip" aria-hidden="true"></div>
+        <div class="tabs" role="tablist" aria-label="Activity">
+          <button type="button" role="tab" id="tab-task" aria-controls="panel-task">Task Runner</button>
+          <button type="button" role="tab" id="tab-attack" aria-controls="panel-attack">Attack Lab</button>
+          <button type="button" role="tab" id="tab-vouching" aria-controls="panel-vouching">Vouching</button>
+        </div>
+      </div>
+      <div id="panel-task" class="panel" role="tabpanel" aria-labelledby="tab-task">
+        <div id="run"></div>
+        <div id="report"></div>
+      </div>
+      <div id="panel-attack" class="panel" role="tabpanel" aria-labelledby="tab-attack"></div>
+      <div id="panel-vouching" class="panel" role="tabpanel" aria-labelledby="tab-vouching"></div>
     </section>
 
     <section class="column feed-column" aria-labelledby="feed-title">

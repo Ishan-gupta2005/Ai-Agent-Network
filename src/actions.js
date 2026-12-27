@@ -10,7 +10,8 @@ import { config } from './config.js';
 import { getAgent } from './registry.js';
 import { record } from './audit.js';
 import { assess, discover } from './discovery.js';
-import { recordReview, recordVerifiedWork } from './trust.js';
+import { recordReview, recordVerifiedWork, recordVouch } from './trust.js';
+import { whyNotVouch } from './vouching.js';
 import {
   completeTask,
   createContract,
@@ -152,6 +153,24 @@ export const ACTIONS = {
       const subjectId = sender.id === contract.workerId ? contract.requesterId : contract.workerId;
       log(ctx, 'review.posted', contract, `gave ${getAgent(db, subjectId).name} ${rating} stars`);
       recordReview(db, { reviewerId: sender.id, subjectId, contractId: contract.id, rating });
+    },
+  },
+
+  'vouch.give': {
+    check({ db, envelope, sender }) {
+      if (envelope.to === null) return invalid('a vouch must name the newcomer it is for');
+      const problem = whyNotVouch(db, sender, getAgent(db, envelope.to));
+      return problem ? reject('vouch_refused', problem) : null;
+    },
+    apply({ db, envelope, sender }) {
+      const newcomer = getAgent(db, envelope.to);
+      record(db, {
+        actor: sender.id,
+        type: 'vouch.given',
+        reasoning: `${sender.name} vouched for ${newcomer.name} and will share the blame if it misbehaves. ${why(envelope)}`,
+        detail: { newcomer: newcomer.id },
+      });
+      recordVouch(db, { voucherId: sender.id, newcomerId: newcomer.id });
     },
   },
 };

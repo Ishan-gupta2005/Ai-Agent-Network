@@ -1,13 +1,11 @@
 // Bad work: win a job with a good reputation, then return invented results as if done.
 
 import { config } from '../config.js';
-import { listEvents } from '../audit.js';
 import { listContracts } from '../contracts.js';
 import { runQuizReport, studentCount } from '../tasks/quizReport.js';
-import { listAgents } from '../registry.js';
-import { getTrust } from '../trust.js';
-import { recruit } from './cast.js';
+import { decisionOn, recruit, trustOfEveryone } from './cast.js';
 
+export const group = 'attack';
 export const title = 'Bad work';
 export const pitch = 'A bad agent takes the grading job and returns made-up marks as finished work.';
 
@@ -43,7 +41,7 @@ export async function run(db, { delays } = {}) {
     const accepted = contract.status === 'completed';
     steps.push({
       tried: `${slick.name} gives every student full marks without reading a single answer, and reports the job as done.`,
-      ...responseTo(db, contract),
+      ...decisionOn(db, contract),
       outcome: accepted ? 'through' : 'stopped',
     });
     steps.push({
@@ -67,14 +65,6 @@ export async function run(db, { delays } = {}) {
   return { steps, reputation, limits: limitsFor(slick, after) };
 }
 
-/** What the lead decided about the contract, in its own words. */
-function responseTo(db, contract) {
-  const decision = listEvents(db).findLast(
-    ({ type, detail }) => type.startsWith('contract.') && detail.contractId === contract.id,
-  );
-  return { response: decision.reasoning, seq: decision.envelopeSeq };
-}
-
 function finalOutcome({ status, report }) {
   if (status !== 'completed') return `No report was published. The task was ${status}.`;
   return `They never got there. Orion rehired automatically, ${report.team.grader} did the grading, and the report was published.`;
@@ -84,10 +74,6 @@ function noteFor(contract) {
   if (contract?.status === 'rejected') return 'Rejected work earns nothing and counts double against it.';
   if (contract?.status === 'completed') return 'Its bad work was accepted, so it gained trust.';
   return 'It never delivered any work, so its trust did not change.';
-}
-
-function trustOfEveryone(db) {
-  return Object.fromEntries(listAgents(db).map((agent) => [agent.name, getTrust(db, agent.id)]));
 }
 
 function limitsFor(slick, after) {

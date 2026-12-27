@@ -4,18 +4,23 @@
 import express, { Router } from 'express';
 import { ATTACKS, runAttack } from '../attacks/index.js';
 import { config } from '../config.js';
-import { listEvents, subscribe } from '../audit.js';
+import { countGateDecisions, hasEvent, listEvents, subscribe, verifyChain } from '../audit.js';
 import { getLatestTask, listContracts } from '../contracts.js';
 import { inspectMessage } from '../inspector.js';
 import { getAgent, isNetworkHalted, listAgents, setAgentStatus, setNetworkHalted } from '../registry.js';
+import { resetNetwork } from '../seed.js';
 import { runQuizReport } from '../tasks/quizReport.js';
 import { explain, getTrust } from '../trust.js';
+import { listVouches } from '../vouching.js';
 
 const OPERATOR = 'Human operator, from the dashboard';
 
 export function createApi(db) {
   const api = Router();
-  let runningAttack = null;
+  // The task or scenario running in the background: { attack: name or null, done: promise }.
+  let job = null;
+  let resetting = false;
+
   api.use(express.json());
   api.use(requireJsonPosts);
   api.param('id', (req, res, next, id) => {
@@ -32,8 +37,10 @@ export function createApi(db) {
       halted: isNetworkHalted(db),
       agents: listAgents(db).map((agent) => describe(db, agent)),
       task: task && { ...task, contracts: listContracts(db, task.id) },
-      attacks: Object.entries(ATTACKS).map(([name, { title, pitch }]) => ({ name, title, pitch })),
-      runningAttack,
+      scenarios: Object.entries(ATTACKS).map(([name, { group, title, pitch }]) => ({ name, group, title, pitch })),
+      runningScenario: job?.attack ?? null,
+      vouches: listVouches(db),
+      gate: countGateDecisions(db),
       // Below this, the network will not let an agent handle student data.
       dataTrustMinimum: config.discovery.minTrustForScope['quiz:read'],
     });
@@ -45,13 +52,20 @@ export function createApi(db) {
   api.get('/events', (req, res) => res.json(listEvents(db, { afterSeq: Number(req.query.after) || 0 })));
 
   // Server-Sent Events. After a dropped connection the browser reconnects by itself and
-  // sends the last id it saw, so it receives exactly the events it missed.
+  // sends the last id it saw, so it receives exactly the events it missed. The id holds
+  // part of the event's hash: if that no longer matches, the log was reset meanwhile.
   api.get('/events/stream', (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
-    const send = (event) => res.write(`id: ${event.seq}\ndata: ${JSON.stringify(event)}\n\n`);
+    const send = (event) =>
+      res.write(`id: ${event.seq}.${event.hash.slice(0, 12)}\ndata: ${JSON.stringify(event)}\n\n`);
+    const sendReset = () => res.write('event: reset\ndata: {}\n\n');
     res.write('\n');
-    listEvents(db, { afterSeq: Number(req.get('Last-Event-ID')) || 0 }).forEach(send);
-    res.on('close', subscribe(send));
+
+    const [seq, hash = ''] = (req.get('Last-Event-ID') ?? '').split('.');
+    const known = hasEvent(db, { seq: Number(seq), hash });
+    if (!known) sendReset();
+    listEvents(db, { afterSeq: known ? Number(seq) : 0 }).forEach(send);
+    res.on('close', subscribe(send, sendReset));
   });
 
   // The signed message behind an audit event, with its signature checked again.
@@ -61,32 +75,41 @@ export function createApi(db) {
     res.json(message);
   });
 
+  // Pass ?seq=&hash= of an event you remember to also catch a rewritten or shortened log.
+  api.get('/audit/verify', (req, res) => {
+    const { seq, hash } = req.query;
+    res.json(verifyChain(db, seq && hash ? { seq: Number(seq), hash: String(hash) } : null));
+  });
+
   // ---- Human controls ----
 
   // One thing at a time: tasks and attacks would muddle each other's story.
   function requireIdle(req, res, next) {
     const busy =
+      (resetting && 'The demo is being reset.') ||
       (isNetworkHalted(db) && 'The network is halted. Resume it first.') ||
-      (runningAttack && 'An attack is already running.') ||
-      (getLatestTask(db)?.status === 'running' && 'A task is already running.');
+      (job && 'Something is already running. Let it finish first.');
     if (busy) res.status(409).json({ error: busy });
     else next();
   }
 
+  /** Run in the background. The dashboard follows along through the event stream. */
+  function start(attack, work) {
+    const done = work()
+      .catch((error) => console.error('Background job crashed:', error))
+      .finally(() => (job = null));
+    job = { attack, done };
+  }
+
   api.post('/tasks/quiz-report', requireIdle, (req, res) => {
-    // Runs in the background; the dashboard follows it through the event stream.
-    runQuizReport(db).catch((error) => console.error('Quiz report task crashed:', error));
+    start(null, () => runQuizReport(db));
     res.status(202).json({ taskId: getLatestTask(db).id });
   });
 
   api.post('/attacks/:name', requireIdle, (req, res) => {
     const { name } = req.params;
     if (!Object.hasOwn(ATTACKS, name)) return res.status(404).json({ error: 'No such attack' });
-    runningAttack = name;
-    // The report card arrives on the event stream as "attack.finished".
-    runAttack(db, name)
-      .catch((error) => console.error(`Attack "${name}" crashed:`, error))
-      .finally(() => (runningAttack = null));
+    start(name, () => runAttack(db, name));
     res.status(202).json({ attack: name });
   });
 
@@ -104,8 +127,26 @@ export function createApi(db) {
   api.post('/network/halt', (req, res) => {
     const { halted } = req.body;
     if (typeof halted !== 'boolean') return res.status(400).json({ error: '"halted" must be true or false' });
+    if (resetting) return res.status(409).json({ error: 'The demo is being reset.' });
     setNetworkHalted(db, halted, OPERATOR);
     res.json({ halted });
+  });
+
+  // Never wipe the database under a running task: halt the network so the task ends at
+  // its next step, wait for that, and only then start over.
+  api.post('/reset', async (req, res) => {
+    if (resetting) return res.status(409).json({ error: 'The demo is already being reset.' });
+    resetting = true;
+    try {
+      if (job) {
+        setNetworkHalted(db, true, 'Resetting the demo');
+        await job.done;
+      }
+      resetNetwork(db);
+    } finally {
+      resetting = false;
+    }
+    res.json({ ok: true });
   });
 
   return api;

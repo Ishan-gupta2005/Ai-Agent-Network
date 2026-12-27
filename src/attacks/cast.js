@@ -1,9 +1,10 @@
 // Helpers for putting attackers on the network. They join like anyone else:
 // a real keypair, a real profile, and no special treatment.
 
+import { listEvents } from '../audit.js';
 import { enrollAgent } from '../keystore.js';
 import { listAgents, registerOwner } from '../registry.js';
-import { recordTrackRecord } from '../trust.js';
+import { getTrust, recordTrackRecord } from '../trust.js';
 
 export function agentNamed(db, name) {
   return listAgents(db).find((agent) => agent.name === name);
@@ -38,4 +39,17 @@ export function gateStep(tried, decision) {
     outcome: decision.ok ? 'through' : 'stopped',
     seq: decision.seq,
   };
+}
+
+/** The last thing that happened to a contract, in the words of whoever decided it. */
+export function decisionOn(db, contract) {
+  const decision = listEvents(db).findLast(
+    ({ type, detail }) => type.startsWith('contract.') && detail.contractId === contract.id,
+  );
+  return { response: decision.reasoning, seq: decision.envelopeSeq };
+}
+
+/** { agent name: trust } for the whole network, to compare before and after. */
+export function trustOfEveryone(db) {
+  return Object.fromEntries(listAgents(db).map((agent) => [agent.name, getTrust(db, agent.id)]));
 }
