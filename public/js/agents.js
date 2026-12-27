@@ -16,13 +16,14 @@ const STATUS = {
 
 export const statusBadge = (status) => badge(STATUS[status]);
 
-export function renderAgents({ agents }, actions) {
+export function renderAgents({ agents, dataTrustMinimum }, actions) {
+  const lowTrust = agents.filter((agent) => agent.trust < dataTrustMinimum);
+  const trusted = agents.filter((agent) => agent.trust >= dataTrustMinimum);
   const groups = ROLES.map(({ capability, title }) => ({
     title,
-    members: agents.filter((agent) => capability in agent.capabilities),
+    members: trusted.filter((agent) => capability in agent.capabilities),
   }));
-  const others = agents.filter((agent) => !ROLES.some(({ capability }) => capability in agent.capabilities));
-  return [...groups, { title: 'Others', members: others }]
+  return [...groups, { title: `Low trust, no student data (below ${dataTrustMinimum})`, members: lowTrust }]
     .filter(({ members }) => members.length > 0)
     .map(({ title, members }) =>
       el('div', { class: 'agent-group' }, el('h3', {}, title), members.map((agent) => agentCard(agent, actions))),
@@ -31,15 +32,15 @@ export function renderAgents({ agents }, actions) {
 
 function agentCard(agent, actions) {
   const { id, name, owner, status, trust } = agent;
-  const control = (label, nextStatus, style) =>
+  const control = (label, key, style, onclick) =>
     el(
       'button',
       {
         type: 'button',
         class: `button small ${style}`,
-        'data-key': `${id}-${nextStatus}`,
+        'data-key': `${id}-${key}`,
         'aria-label': `${label} ${name}`,
-        onclick: () => actions.setStatus(id, nextStatus),
+        onclick,
       },
       label,
     );
@@ -63,9 +64,10 @@ function agentCard(agent, actions) {
     el(
       'div',
       { class: 'agent-controls' },
-      status !== 'active' && control('Resume', 'active', 'primary'),
-      status === 'active' && control('Pause', 'paused', ''),
-      status !== 'killed' && control('Kill', 'killed', 'danger-quiet'),
+      status === 'paused' && control('Resume', 'resume', 'primary', () => actions.setStatus(id, 'active')),
+      status === 'active' && control('Pause', 'pause', '', () => actions.setStatus(id, 'paused')),
+      status !== 'killed' && control('Kill', 'kill', 'danger-quiet', () => actions.kill(agent)),
+      status === 'killed' && el('span', { class: 'muted' }, 'Key revoked for good'),
     ),
   );
 }

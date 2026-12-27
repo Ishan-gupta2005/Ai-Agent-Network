@@ -6,10 +6,11 @@
 import { styleText } from 'node:util';
 import { openDb } from '../src/db.js';
 import { subscribe } from '../src/audit.js';
-import { getAgent, setAgentStatus } from '../src/registry.js';
+import { setAgentStatus } from '../src/registry.js';
 import { seedNetwork } from '../src/seed.js';
 import { explain } from '../src/trust.js';
 import { runQuizReport } from '../src/tasks/quizReport.js';
+import { bold, heading, printEvent } from './print.js';
 
 const pauseMs = process.argv.includes('--fast') ? 0 : 700;
 const delays = { stepMs: pauseMs, workMs: pauseMs };
@@ -17,7 +18,7 @@ const db = openDb(':memory:');
 const agents = seedNetwork(db);
 const quill = agents.find((agent) => agent.name === 'Quill');
 
-subscribe(printEvent);
+subscribe((event) => printEvent(db, event));
 
 heading('SCENE 1: three agents produce a class report');
 const first = await runQuizReport(db, { delays });
@@ -32,7 +33,7 @@ const stopWatching = subscribe((event) => {
 });
 const second = await runQuizReport(db, { delays });
 stopWatching();
-console.log(`\nTask status: ${styleText('bold', second.status)}`);
+console.log(`\nTask status: ${bold(second.status)}`);
 console.log(`Grader in scene 1: ${first.report?.team.grader}. Grader in scene 2: ${second.report?.team.grader}.`);
 printTrust(explain(db, quill.id));
 console.log('Being paused by a human is not misconduct, so scene 2 cost Quill no trust.');
@@ -41,32 +42,11 @@ process.exitCode = first.status === 'completed' && second.status === 'completed'
 
 // ---- Printing ----
 
-function heading(text) {
-  console.log(`\n${styleText(['bold', 'cyan'], `=== ${text} ===`)}\n`);
-}
-
-function colorFor(type) {
-  if (type === 'gate.accepted') return 'gray';
-  if (/rejected|halted|failed|status_changed/.test(type)) return 'red';
-  if (type === 'trust.changed') return 'yellow';
-  if (type === 'discovery.ranked') return 'magenta';
-  return 'green';
-}
-
-function printEvent({ seq, type, actor, reasoning, detail }) {
-  // Accepted messages are routine, so they get one short line.
-  const text =
-    type === 'gate.accepted'
-      ? `${getAgent(db, actor).name} → ${getAgent(db, detail.to ?? '')?.name ?? 'network'}: ${detail.messageType}, all checks passed`
-      : reasoning;
-  console.log(`${String(seq).padStart(3)}  ${styleText(colorFor(type), type.padEnd(20))} ${text}`);
-}
-
 function printReport({ status, report }) {
-  console.log(`\nTask status: ${styleText('bold', status)}`);
+  console.log(`\nTask status: ${bold(status)}`);
   if (!report) return;
   const { title, team, classPercent, topics, needHelp, plan } = report;
-  console.log(`\n${styleText('bold', title)}`);
+  console.log(`\n${bold(title)}`);
   console.log(`Team: ${team.lead} (lead), ${team.grader} (grader), ${team.analyst} (analyst)`);
   console.log(`Class average: ${classPercent}%\n`);
   for (const { topic, percent, weak } of topics) {
@@ -78,12 +58,12 @@ function printReport({ status, report }) {
 }
 
 function printTrust({ name, prior, items, formula, score }) {
-  console.log(`\n${styleText('bold', `Why is ${name}'s trust ${score}?`)}`);
+  console.log(`\n${bold(`Why is ${name}'s trust ${score}?`)}`);
   console.log(`  Every newcomer starts at ${prior.score}.`);
   for (const item of items) {
     const effect = `${item.effect >= 0 ? '+' : ''}${item.effect}`;
     console.log(`  ${effect.padStart(6)}  ${item.note}`);
     console.log(styleText('gray', `          weight ${item.weight}, quality ${item.quality}, decay ${item.decay}, from ${item.sourceName}`));
   }
-  console.log(`  ${formula} = ${styleText('bold', String(score))}\n`);
+  console.log(`  ${formula} = ${bold(score)}\n`);
 }

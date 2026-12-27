@@ -29,7 +29,7 @@ export async function refreshProfile() {
 function renderProfile(agent, trust) {
   return el(
     'div',
-    { class: 'profile-body' },
+    { class: 'window-body' },
     el(
       'header',
       {},
@@ -48,6 +48,7 @@ function renderProfile(agent, trust) {
       agent.scopes.map(({ scope, allows }) => el('li', {}, el('code', {}, scope), ` ${allows}`)),
     ),
     el('h3', {}, 'Cryptographic identity'),
+    agent.status === 'killed' && el('p', { class: 'revoked' }, 'This key is revoked for good. The gate refuses every message signed with it.'),
     el('p', {}, 'The id is the fingerprint of this Ed25519 public key. Nobody can act under it without the matching private key.'),
     el('p', {}, el('code', {}, agent.id)),
     el('pre', {}, agent.publicKey.trim()),

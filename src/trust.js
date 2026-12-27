@@ -123,7 +123,7 @@ export function recordStrike(db, { agentId, reason, nonce }) {
     quality: 0,
     sourceId: NETWORK,
     ref: nonce,
-    note: `Security strike: ${reason}`,
+    note: `Security strike: ${reason.replaceAll('_', ' ')}`,
   });
 }
 
@@ -147,12 +147,16 @@ export function recordTrackRecord(db, { agentId, weight }) {
 function voice(db, speakerId, subjectId) {
   const speaker = getAgent(db, speakerId);
   if (speaker.owner.id === getAgent(db, subjectId).owner.id) {
-    return { factor: 0, why: `counts 0: ${speaker.name} has the same owner` };
+    return { factor: 0, why: `${speaker.name} has the same owner, so its word counts 0` };
   }
-  const { credibilityFloor: floor, credibilityCeiling: ceiling } = config.trust;
-  const trust = getTrust(db, speakerId);
-  const factor = Math.min(1, Math.max(0, (trust - floor) / (ceiling - floor)));
+  const factor = credibility(getTrust(db, speakerId));
   return { factor, why: `${speaker.name}'s credibility ${factor.toFixed(2)}` };
+}
+
+/** An agent's trust, turned into how much its word counts: 0 at the floor, 1 at the ceiling. */
+export function credibility(trust) {
+  const { credibilityFloor: floor, credibilityCeiling: ceiling } = config.trust;
+  return Math.min(1, Math.max(0, (trust - floor) / (ceiling - floor)));
 }
 
 function addEvidence(db, { subjectId, kind, weight, quality, sourceId, ref, note }) {

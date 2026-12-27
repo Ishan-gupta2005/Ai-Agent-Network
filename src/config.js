@@ -50,7 +50,7 @@ export const config = {
     'review.post': { scope: 'review:write' },
   },
 
-  // 'paused' and 'killed' agents are blocked by the gate. Only a human changes status.
+  // Only a human changes status. 'paused' can be resumed; 'killed' revokes the key for good.
   agentStatuses: ['active', 'paused', 'killed'],
 
   // trust = 100 * (priorGood + P) / (priorTotal + P + N)
@@ -91,7 +91,7 @@ export const config = {
   },
 
   task: {
-    maxAttemptsPerSubtask: 3,
+    maxAttemptsPerSubtask: 5,
     // Slow the agents down so a human can watch and intervene.
     delays: {
       stepMs: 900, // between steps

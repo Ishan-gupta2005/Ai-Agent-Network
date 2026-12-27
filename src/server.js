@@ -3,13 +3,17 @@
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
-import { openDb } from './db.js';
+import { isOutdated, openDb } from './db.js';
 import { stopInterruptedTasks } from './contracts.js';
 import { listAgents } from './registry.js';
 import { seedNetwork } from './seed.js';
 import { createApi } from './routes/api.js';
 
 const db = openDb(config.db.path);
+if (isOutdated(db)) {
+  console.error(`${config.db.path} was made by an older version. Run "npm run seed" to rebuild it.`);
+  process.exit(1);
+}
 if (listAgents(db).length === 0) {
   seedNetwork(db);
   console.log('Empty database: seeded the starting roster.');

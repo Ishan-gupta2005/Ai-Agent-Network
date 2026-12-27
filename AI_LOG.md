@@ -81,3 +81,28 @@ instead of the verdict, the halt message was too long, and an internal code
 
 **Also fixed:** if the port was taken, the server printed that it was running when it was
 not. It now reports the problem and exits. It also listens on this machine only.
+
+## 6. Decision: Kill is permanent (2026-12-28)
+
+**AI built:** Pause and Kill behaved the same; Kill was only a stronger label. It
+suggested keeping Kill reversible, so a misclick in a demo would cost nothing.
+
+**What I changed:** the two must be genuinely different. Pause is reversible and costs
+no trust. Kill permanently revokes the agent's key, and the gate refuses anything signed
+with it. A Reset Demo button in Milestone 5 covers misclicks.
+
+## 7. Milestone 4 build (2026-12-28)
+
+**Asked for:** three runnable attacks from the command line and the dashboard, with report
+cards, plus a way to inspect the real signed envelope behind an event.
+
+**AI choices:** report cards are computed from what happened rather than scripted, and a
+test weakens two defenses to prove the cards then admit defeat. A cheating agent keeps
+cheating if it is hired again. Kill asks for confirmation in the dashboard.
+
+**Caught by looking at screenshots, not by the tests:** the audit trail listed forged
+messages under the victim's name. The gate now records whoever really signed, and the
+feed says "Mallory, posing as Orion". Report cards also showed the word "undefined".
+
+**Caught by the tests:** one new API test was a race that failed under load. The window
+for pressing Pause in that test was widened, and the suite was repeated to confirm.

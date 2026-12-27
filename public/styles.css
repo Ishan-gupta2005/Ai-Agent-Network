@@ -108,7 +108,7 @@ code, pre { font: 12px/1.5 ui-monospace, Consolas, monospace; }
 body { display: flex; flex-direction: column; height: 100vh; }
 .layout { display: grid; grid-template-columns: 270px minmax(0, 1fr) 380px; flex: 1; min-height: 0; }
 .column { padding: 16px; overflow-y: auto; scrollbar-width: thin; }
-.column > h2 { margin-bottom: 12px; }
+.column > h2 { margin-bottom: 10px; }
 .card { padding: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 
 /* ---- Agents ---- */
@@ -138,6 +138,36 @@ body { display: flex; flex-direction: column; height: 100vh; }
 .meter { flex: 1; height: 6px; border-radius: 3px; background: var(--accent-track); overflow: hidden; }
 .meter span { display: block; height: 100%; background: var(--accent); }
 .agent-controls { display: flex; gap: 6px; padding: 0 12px 10px; }
+
+/* ---- Attacks ---- */
+.attack-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+.attack-button {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.attack-button:hover:enabled { border-color: var(--critical); }
+.attack-button:disabled { opacity: 0.6; cursor: default; }
+.attack-button.running { opacity: 1; border-color: var(--critical); }
+.report-card { margin-bottom: 20px; animation: appear 0.4s ease-out; }
+.report-card h3 { margin: 18px 0 4px; }
+.report-card .headline { margin-bottom: 0; }
+.report-card td:first-child { width: 42%; }
+.report-card .badge { margin-bottom: 3px; }
+.report-card ul { padding-left: 18px; }
+.reputation td { white-space: nowrap; }
+.reputation td:first-child { width: auto; }
+.reputation td:last-child { white-space: normal; }
+.link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.link:hover { text-decoration: underline; }
 
 /* ---- Current task ---- */
 .headline { margin: 2px 0 16px; font-size: 21px; font-weight: 600; line-height: 1.3; text-wrap: balance; }
@@ -235,17 +265,25 @@ summary { cursor: pointer; font-weight: 600; }
 .event-meta time { margin-left: auto; color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .event p { margin-top: 3px; font-size: 13px; overflow-wrap: anywhere; }
 .event.routine p { color: var(--ink-2); }
+.event.inspectable { cursor: pointer; }
+.event.inspectable:hover { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
 
-/* ---- Profile window ---- */
-.profile { width: min(680px, calc(100vw - 32px)); max-height: 88vh; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); }
-.profile::backdrop { background: rgb(0 0 0 / 0.45); }
-.profile-body { padding: 20px 24px 24px; }
-.profile header { display: flex; align-items: center; gap: 10px; }
-.profile header h2 { font-size: 20px; }
-.profile header button { margin-left: auto; }
-.profile h3 { margin: 20px 0 6px; }
-.profile ul { padding-left: 18px; }
-.profile pre { margin: 8px 0 0; padding: 10px; border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
+/* ---- Windows: agent profile and message inspector ---- */
+.window { width: min(700px, calc(100vw - 32px)); max-height: 88vh; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); }
+.window::backdrop { background: rgb(0 0 0 / 0.45); }
+.window-body { padding: 20px 24px 24px; }
+.window header { display: flex; align-items: center; gap: 10px; }
+.window header h2 { font-size: 20px; }
+.window header button { margin-left: auto; }
+.window h3 { margin: 20px 0 6px; }
+.window ul { padding-left: 18px; }
+.window pre { max-height: 260px; margin: 8px 0 0; padding: 10px; border: 1px solid var(--line); border-radius: 6px; overflow: auto; }
+.window code { overflow-wrap: anywhere; }
+.revoked { margin-bottom: 6px; color: var(--critical-ink); font-weight: 600; }
+.verdict { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--tone); border-radius: 6px; background: color-mix(in srgb, var(--tone) 8%, var(--surface)); }
+.verdict strong { display: block; font-size: 16px; }
+.fields th { width: 130px; padding-right: 14px; font-size: 13px; white-space: nowrap; }
+.fields .muted { display: block; }
 .evidence .muted { display: block; }
 .evidence td:first-child { white-space: nowrap; font-weight: 600; }
 .evidence .up { color: var(--good-ink); }
@@ -261,7 +299,7 @@ summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 720px) {
   .topbar { height: auto; flex-wrap: wrap; padding: 10px 16px; }
   .topbar-actions { margin-left: 0; }
-  .layout, .parts { grid-template-columns: minmax(0, 1fr); }
+  .layout, .parts, .attack-buttons { grid-template-columns: minmax(0, 1fr); }
   .stepper { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .stepper li { grid-template-columns: 26px 1fr; justify-items: start; align-items: center; }
   .stepper li + li::before { display: none; }

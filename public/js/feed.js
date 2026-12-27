@@ -20,6 +20,7 @@ const BADGES = {
   'task.completed': { tone: 'good', icon: '✓', label: 'Completed' },
   'task.halted': { tone: 'serious', icon: '■', label: 'Halted' },
   'task.failed': { tone: 'critical', icon: '✕', label: 'Failed' },
+  'attack.started': { tone: 'critical', icon: '⚠', label: 'Attack' },
 };
 
 const STATUS_BADGES = {
@@ -34,7 +35,7 @@ const FILTERS = {
   blocked: (event) => ['critical', 'serious'].includes(badgeFor(event).tone),
 };
 
-export function renderFeed(events, agents, filter) {
+export function renderFeed(events, agents, filter, actions) {
   const shown = events.filter(FILTERS[filter]).reverse(); // newest first
   if (shown.length === 0) return el('li', { class: 'muted' }, 'Nothing to show yet.');
 
@@ -43,22 +44,42 @@ export function renderFeed(events, agents, filter) {
     const { tone } = badgeFor(event);
     return el(
       'li',
-      { class: `event ${tone} ${event.type === 'gate.accepted' ? 'routine' : ''}` },
+      {
+        class: `event ${tone} ${event.type === 'gate.accepted' ? 'routine' : ''} ${event.envelopeSeq ? 'inspectable' : ''}`,
+        // The whole row is clickable; the button inside makes it work from the keyboard too.
+        onclick: event.envelopeSeq && (() => actions.inspect(event.envelopeSeq)),
+      },
       el(
         'div',
         { class: 'event-meta' },
         badge(badgeFor(event)),
-        el('strong', {}, nameOf(event.actor)),
+        el('strong', {}, speakerOf(event, nameOf)),
         el('time', {}, new Date(event.ts).toLocaleTimeString([], { hour12: false })),
       ),
       el('p', {}, event.reasoning),
+      event.envelopeSeq &&
+        el('button', { type: 'button', class: 'link', 'data-key': `event-${event.seq}` }, 'Inspect signed message'),
     );
   });
+}
+
+/** Who is behind an event. A forged or copied message must not be pinned on its victim. */
+function speakerOf({ actor, detail }, nameOf) {
+  if (detail.reason === 'bad_signature') {
+    return `${actor ? nameOf(actor) : 'Unknown key'}, posing as ${nameOf(detail.claimedSender)}`;
+  }
+  if (detail.reason === 'replay') return `Copy of ${nameOf(actor)}'s message`;
+  return nameOf(actor);
 }
 
 function badgeFor({ type, detail }) {
   if (type === 'contract.offered' && detail.reassigned) return { tone: 'warning', icon: '↻', label: 'Reassigned' };
   if (type === 'agent.status_changed') return STATUS_BADGES[detail.to];
+  if (type === 'attack.finished') {
+    return detail.defended
+      ? { tone: 'good', icon: '✓', label: 'Attack stopped' }
+      : { tone: 'critical', icon: '✕', label: 'Attack got through' };
+  }
   if (type === 'trust.changed') {
     if (detail.after > detail.before) return { tone: 'neutral', icon: '▲', label: 'Trust up' };
     if (detail.after < detail.before) return { tone: 'critical', icon: '▼', label: 'Trust down' };

@@ -1,6 +1,6 @@
 {
   "name": "ai-agent-network",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A social network for AI agents: signed identity, autonomous discovery, explainable trust, human control.",
   "private": true,
   "type": "module",
@@ -11,6 +11,7 @@
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
     "demo": "node --disable-warning=ExperimentalWarning scripts/demo.js",
+    "attack": "node --disable-warning=ExperimentalWarning scripts/attack.js",
     "test": "node --disable-warning=ExperimentalWarning --test"
   },
   "dependencies": {

@@ -7,7 +7,8 @@ import { openDb } from '../src/db.js';
 import { createApi } from '../src/routes/api.js';
 import { seedNetwork } from '../src/seed.js';
 
-config.task.delays = { stepMs: 5, workMs: 30 };
+// Long enough for the test to press Pause while a worker is busy.
+config.task.delays = { stepMs: 5, workMs: 300 };
 
 let server, base, agents;
 
@@ -29,7 +30,7 @@ const post = (path, body = {}) =>
   fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 async function waitForTask(isReady) {
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 600; i++) {
     const { task } = await get('/state');
     if (task && isReady(task)) return task;
     await sleep(5);
@@ -61,6 +62,29 @@ test('a global halt refuses new tasks until the network is resumed', async () =>
   assert.equal((await post('/tasks/quiz-report')).status, 409);
   await post('/network/halt', { halted: false });
   assert.equal((await get('/state')).halted, false);
+});
+
+test('an attack runs through the API, and its messages can be inspected', async () => {
+  assert.equal((await post('/attacks/impersonation')).status, 202);
+  const events = await get('/events');
+  const { report } = events.findLast((event) => event.type === 'attack.finished').detail;
+  assert.equal(report.defended, true);
+
+  const message = await get(`/events/${report.steps[0].seq}/envelope`);
+  assert.equal(message.signatureValid, false);
+  assert.equal(message.claimedSender.name, 'Orion');
+  assert.equal(message.actualSigner.name, 'Mallory');
+  assert.equal(JSON.stringify(message).includes('PRIVATE KEY'), false);
+
+  assert.equal((await post('/attacks/toString')).status, 404);
+  assert.equal((await fetch(`${base}/events/1/envelope`)).status, 404, 'registrations carry no message');
+});
+
+test('kill is permanent through the API too', async () => {
+  const status = (value) => post(`/agents/${agents.Rook.id}/status`, { status: value });
+  assert.equal((await status('killed')).status, 200);
+  assert.equal((await status('active')).status, 409);
+  assert.equal((await get(`/agents/${agents.Rook.id}`)).status, 'killed');
 });
 
 test('bad control requests are refused', async () => {

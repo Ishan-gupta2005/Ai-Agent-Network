@@ -9,29 +9,17 @@ import { getAgent, listAgents } from '../registry.js';
 import { getTask, startTask, stopTask } from '../contracts.js';
 import { act, BlockedError } from '../agents/act.js';
 import { delegate, NoPartnerError } from '../agents/lead.js';
-import { gradeSheets } from '../agents/grader.js';
-import { analyseGrades } from '../agents/analyst.js';
 import { makeCanaries, seededSample, verifyAnalysis, verifyGrading } from '../agents/verifier.js';
 
 const quiz = JSON.parse(readFileSync(new URL('../../data/quiz.json', import.meta.url), 'utf8'));
 
-const SKILLS = { grading: gradeSheets, analysis: analyseGrades };
+export const studentCount = quiz.sheets.length;
 
-/**
- * Run the whole task and return its final record: { id, status, report, ... }.
- * `overrides` maps an agent id to a replacement skill, which is how a dishonest
- * agent is simulated.
- */
-export async function runQuizReport(db, { delays = config.task.delays, overrides = {} } = {}) {
+/** Run the whole task and return its final record: { id, status, report, ... }. */
+export async function runQuizReport(db, { delays = config.task.delays } = {}) {
   const lead = listAgents(db).find((agent) => 'coordination' in agent.capabilities);
   const task = startTask(db, { title: `Class report for "${quiz.title}"`, leadId: lead.id });
-  const job = {
-    db,
-    taskId: task.id,
-    leadId: lead.id,
-    delays,
-    skillFor: (agent, capability) => overrides[agent.id] ?? SKILLS[capability],
-  };
+  const job = { db, taskId: task.id, leadId: lead.id, delays };
 
   try {
     const grading = await getGrades(job);

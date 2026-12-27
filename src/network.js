@@ -5,8 +5,8 @@
 
 import { config } from './config.js';
 import { verifyEnvelope } from './identity.js';
-import { getAgent, isNetworkHalted, listAgents } from './registry.js';
-import { record } from './audit.js';
+import { findSigner, getAgent, isNetworkHalted } from './registry.js';
+import { causedBy, record } from './audit.js';
 import { recordStrike } from './trust.js';
 import { ACTIONS } from './actions.js';
 
@@ -15,6 +15,7 @@ const CHECKS = [
   checkShape,
   checkSenderIsRegistered,
   checkSignature,
+  checkKeyNotRevoked,
   checkFreshness,
   checkNotReplayed,
   checkNetworkIsRunning,
@@ -26,34 +27,39 @@ const CHECKS = [
 
 /**
  * Submit a signed envelope to the network.
- * Returns { ok: true, envelope, result } or { ok: false, reason, reasoning, detail }.
+ * Returns { ok: true, seq, result } or { ok: false, seq, reason, reasoning, detail }.
+ * `seq` is the audit event that recorded the decision.
  */
 export function submit(db, envelope) {
+  // ctx.sender is who the gate has established is speaking, not who the message claims.
   const ctx = { db, envelope, now: Date.now(), sender: null };
 
   for (const check of CHECKS) {
     const rejection = check(ctx);
     if (rejection) {
-      record(db, {
-        actor: typeof envelope?.from === 'string' ? envelope.from : null,
+      const { seq } = record(db, {
+        actor: ctx.sender?.id ?? null,
         type: 'gate.rejected',
         reasoning: rejection.reasoning,
         detail: { reason: rejection.reason, messageType: envelope?.type, ...rejection.detail },
+        envelope: envelope ?? null,
       });
       if (rejection.strike) {
-        recordStrike(db, { agentId: rejection.strike, reason: rejection.reason, nonce: envelope.nonce });
+        const strike = { agentId: rejection.strike, reason: rejection.reason, nonce: envelope.nonce };
+        causedBy(seq, () => recordStrike(db, strike));
       }
-      return { ok: false, detail: {}, ...rejection };
+      return { ok: false, seq, detail: {}, ...rejection };
     }
   }
 
-  record(db, {
+  const { seq } = record(db, {
     actor: ctx.sender.id,
     type: 'gate.accepted',
     reasoning: `Accepted "${envelope.type}" from ${ctx.sender.name}: signature valid, message fresh, sender active and holding the required scope.`,
     detail: { messageType: envelope.type, to: envelope.to, nonce: envelope.nonce },
+    envelope,
   });
-  return { ok: true, envelope, result: ACTIONS[envelope.type].apply(ctx) };
+  return { ok: true, seq, result: causedBy(seq, () => ACTIONS[envelope.type].apply(ctx)) };
 }
 
 // ---- Checks. Each returns null to pass, or { reason, reasoning, detail?, strike? } to reject.
@@ -86,11 +92,13 @@ function checkSenderIsRegistered(ctx) {
   };
 }
 
-function checkSignature({ db, envelope, sender }) {
+function checkSignature(ctx) {
+  const { db, envelope, sender } = ctx;
   if (verifyEnvelope(envelope, sender.publicKey)) return null;
 
   // The claimed sender did not sign this. Find out who did, if anyone we know.
-  const signer = listAgents(db).find((agent) => verifyEnvelope(envelope, agent.publicKey));
+  const signer = findSigner(db, envelope);
+  ctx.sender = signer; // the audit trail must blame the forger, never the victim
   const attribution = signer
     ? `It was signed by ${signer.name}'s key, so ${signer.name} is impersonating ${sender.name}.`
     : 'The signing key is not registered, so the forger cannot be identified.';
@@ -100,6 +108,15 @@ function checkSignature({ db, envelope, sender }) {
     reasoning: `Rejected: the message claims to be from ${sender.name}, but the signature does not match ${sender.name}'s registered key. ${attribution}`,
     detail: { claimedSender: sender.id, signedBy: signer?.id ?? null },
     strike: signer?.id,
+  };
+}
+
+// A killed agent's key is dead for good, whatever the message says.
+function checkKeyNotRevoked({ sender }) {
+  if (sender.status !== 'killed') return null;
+  return {
+    reason: 'key_revoked',
+    reasoning: `Rejected: a human killed ${sender.name}, so its key is permanently revoked.`,
   };
 }
 
@@ -141,12 +158,12 @@ function checkNetworkIsRunning({ db, sender }) {
   };
 }
 
-// The kill switch. A human sets the status; the gate enforces it on every message.
+// The pause button. A human sets the status; the gate enforces it on every message.
 function checkSenderIsActive({ sender }) {
   if (sender.status === 'active') return null;
   return {
-    reason: `agent_${sender.status}`,
-    reasoning: `Rejected: ${sender.name} is ${sender.status} and may not act until a human reactivates it.`,
+    reason: 'agent_paused',
+    reasoning: `Rejected: ${sender.name} is paused and may not act until a human resumes it.`,
   };
 }
 

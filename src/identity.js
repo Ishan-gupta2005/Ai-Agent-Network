@@ -28,13 +28,17 @@ export function fingerprint(publicKeyPem) {
   return 'agt_' + createHash('sha256').update(der).digest('hex').slice(0, 16);
 }
 
-/** JSON with object keys sorted, so the same data always produces the same bytes. */
+/**
+ * JSON with object keys sorted, so the same data always produces the same bytes.
+ * Undefined fields are skipped, as JSON does, so a stored message still verifies.
+ */
 export function canonicalize(value) {
   if (Array.isArray(value)) {
     return `[${value.map(canonicalize).join(',')}]`;
   }
   if (value && typeof value === 'object') {
     const entries = Object.keys(value)
+      .filter((key) => value[key] !== undefined)
       .sort()
       .map((key) => `${JSON.stringify(key)}:${canonicalize(value[key])}`);
     return `{${entries.join(',')}}`;

@@ -4,7 +4,7 @@ import { config } from '../src/config.js';
 import { openDb } from '../src/db.js';
 import { createEnvelope, generateKeypair } from '../src/identity.js';
 import { enrollAgent, signAs } from '../src/keystore.js';
-import { registerOwner, setAgentStatus, setNetworkHalted } from '../src/registry.js';
+import { registerAgent, registerOwner, setAgentStatus, setNetworkHalted } from '../src/registry.js';
 import { submit } from '../src/network.js';
 import { listEvents } from '../src/audit.js';
 import { getTrust, recordTrackRecord } from '../src/trust.js';
@@ -59,6 +59,7 @@ test('impersonation by a registered agent is rejected and the real signer is nam
   assert.equal(result.reason, 'bad_signature');
   assert.equal(result.detail.claimedSender, lead.id);
   assert.equal(result.detail.signedBy, intruder.id);
+  assert.equal(lastGateEvent().actor, intruder.id, 'the audit trail blames the forger, not the victim');
   assert.match(lastGateEvent().reasoning, /Mallory is impersonating Orion/);
 });
 
@@ -99,15 +100,27 @@ test('a message outside the freshness window is rejected', () => {
   assert.equal(submit(db, old).reason, 'stale');
 });
 
-test('kill switch: a paused or killed agent cannot act, and can after reactivation', () => {
+test('pause blocks an agent until a human resumes it, at no cost in trust', () => {
+  const before = getTrust(db, lead.id);
   setAgentStatus(db, lead.id, 'paused', 'test');
   assert.equal(submit(db, offer()).reason, 'agent_paused');
-
-  setAgentStatus(db, lead.id, 'killed', 'test');
-  assert.equal(submit(db, offer()).reason, 'agent_killed');
-
   setAgentStatus(db, lead.id, 'active', 'test');
   assert.equal(submit(db, offer()).ok, true);
+  assert.equal(getTrust(db, lead.id), before);
+});
+
+test('kill revokes the key for good: no resume, no messages, no re-registration', () => {
+  const signedBefore = offer();
+  setAgentStatus(db, lead.id, 'killed', 'test');
+  assert.equal(submit(db, signedBefore).reason, 'key_revoked');
+  assert.equal(submit(db, offer()).reason, 'key_revoked');
+
+  for (const status of ['active', 'paused', 'killed']) {
+    assert.throws(() => setAgentStatus(db, lead.id, status, 'test'), /revoked for good/);
+  }
+  const { publicKey } = lead;
+  const comeback = { name: 'Orion Reborn', ownerId: 'school', publicKey, capabilities: {}, scopes: [] };
+  assert.throws(() => registerAgent(db, comeback), /already registered/);
 });
 
 test('a network-wide halt stops every agent until a human resumes it', () => {

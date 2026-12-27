@@ -8,6 +8,9 @@ import { dirname } from 'node:path';
 // Children before parents, so foreign keys allow the drops.
 const TABLES = ['events', 'nonces', 'keystore', 'evidence', 'contracts', 'tasks', 'settings', 'agents', 'owners'];
 
+// Raise this whenever the schema changes, so an old database file is noticed.
+const SCHEMA_VERSION = 4;
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS owners (
     id   TEXT PRIMARY KEY,
@@ -26,11 +29,12 @@ const SCHEMA = `
     created_at   INTEGER NOT NULL
   );
 
-  -- Private keys. Demo stand-in for each agent's own secret storage:
-  -- the gate and the public API never read this table.
+  -- The agents' private side: secret keys, and which brain each one runs.
+  -- Demo stand-in for each agent's own machine: the gate and the API never read this table.
   CREATE TABLE IF NOT EXISTS keystore (
     agent_id    TEXT PRIMARY KEY REFERENCES agents(id),
-    private_key TEXT NOT NULL
+    private_key TEXT NOT NULL,
+    brain       TEXT NOT NULL
   );
 
   -- Message ids already accepted, so a captured message cannot be replayed.
@@ -91,7 +95,9 @@ const SCHEMA = `
     actor     TEXT,
     type      TEXT NOT NULL,
     reasoning TEXT NOT NULL,
-    detail    TEXT NOT NULL                  -- JSON
+    detail    TEXT NOT NULL,                 -- JSON
+    envelope  TEXT,                          -- JSON: the signed message, for gate decisions
+    cause     INTEGER                        -- seq of the gate decision that led to this event
   );
 `;
 
@@ -100,12 +106,23 @@ export function openDb(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON');
-  db.exec(SCHEMA);
+  const isEmpty = !db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'events'").get();
+  if (isEmpty) createSchema(db);
   return db;
+}
+
+/** True if this file was created by an older version of the code. */
+export function isOutdated(db) {
+  return db.prepare('PRAGMA user_version').get().user_version !== SCHEMA_VERSION;
 }
 
 /** Wipe everything and start from an empty schema. */
 export function resetDb(db) {
   for (const table of TABLES) db.exec(`DROP TABLE IF EXISTS ${table}`);
+  createSchema(db);
+}
+
+function createSchema(db) {
   db.exec(SCHEMA);
+  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }

@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { config } from '../config.js';
 import { getAgent } from '../registry.js';
 import { act, BlockedError } from './act.js';
+import { skillOf } from './brains.js';
 
 /** Thrown when nobody on the network can do a subtask. */
 export class NoPartnerError extends Error {}
@@ -12,7 +13,6 @@ export class NoPartnerError extends Error {}
 /**
  * @param job.db, job.taskId, job.leadId
  * @param job.delays       { stepMs, workMs }, so a human can watch and intervene
- * @param job.skillFor     (agent, capability) => the function that does the work
  * @param subtask          { capability, input, verify(output) }
  * @returns { output, workerId } once a result passes verification
  */
@@ -62,13 +62,13 @@ function offerTo({ db, taskId, leadId }, partner, { capability, input, attempt }
 }
 
 /** Let the worker accept and do the job. Returns null if the gate stopped the worker. */
-async function runWorker({ db, leadId, delays, skillFor }, contract) {
+async function runWorker({ db, leadId, delays }, contract) {
   const worker = getAgent(db, contract.workerId);
   try {
     const { input } = act(db, worker.id, 'task.accept', { contractId: contract.id });
     await sleep(delays.workMs); // the worker is "busy"; a pause now blocks its submission
 
-    const { output, reasoning } = skillFor(worker, contract.capability)(input);
+    const { output, reasoning } = skillOf(db, worker.id, contract.capability)(input);
     return act(db, worker.id, 'task.result', { contractId: contract.id, output, reasoning }).output;
   } catch (error) {
     if (!(error instanceof BlockedError)) throw error;

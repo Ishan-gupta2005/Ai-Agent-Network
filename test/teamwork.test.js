@@ -8,7 +8,6 @@ import { setAgentStatus, setNetworkHalted } from '../src/registry.js';
 import { discover } from '../src/discovery.js';
 import { getTrust } from '../src/trust.js';
 import { seedNetwork } from '../src/seed.js';
-import { gradeSheets } from '../src/agents/grader.js';
 import { runQuizReport } from '../src/tasks/quizReport.js';
 
 let db, agents;
@@ -18,7 +17,7 @@ beforeEach(() => {
   agents = Object.fromEntries(seedNetwork(db).map((agent) => [agent.name, agent]));
 });
 
-const run = (options) => runQuizReport(db, { delays: { stepMs: 0, workMs: 0 }, ...options });
+const run = () => runQuizReport(db, { delays: { stepMs: 0, workMs: 0 } });
 const send = (agent, type, payload, to = null) => submit(db, signAs(db, agent.id, { type, payload, to }));
 
 /** Run `action` the first time an event of `type` by `agent` appears. */
@@ -36,13 +35,9 @@ async function during(type, agent, action, body) {
   }
 }
 
-function sloppyGrader(input) {
-  const { output } = gradeSheets(input);
-  for (const row of output.rows) {
-    row.marks = row.marks.map(() => 1);
-    row.total = row.marks.length;
-  }
-  return { output, reasoning: 'All done!' };
+/** From now on, this agent returns made-up grades. */
+function corrupt(agent) {
+  db.prepare("UPDATE keystore SET brain = 'lazy' WHERE agent_id = ?").run(agent.id);
 }
 
 // ---- Discovery ----
@@ -82,15 +77,17 @@ test('two fresh networks produce the same report and the same trust', async () =
 
 test('bad work is rejected, costs trust, and the next best partner finishes the task', async () => {
   const before = getTrust(db, agents.Quill.id);
-  const { status, report } = await run({ overrides: { [agents.Quill.id]: sloppyGrader } });
+  corrupt(agents.Quill);
+  const { status, report } = await run();
   assert.equal(status, 'completed');
   assert.equal(report.team.grader, 'Tally');
   assert.ok(getTrust(db, agents.Quill.id) < before - 10);
 });
 
 test('the task fails cleanly when every grader returns bad work', async () => {
-  const overrides = { [agents.Quill.id]: sloppyGrader, [agents.Tally.id]: sloppyGrader };
-  const { status, report } = await run({ overrides });
+  corrupt(agents.Quill);
+  corrupt(agents.Tally);
+  const { status, report } = await run();
   assert.equal(status, 'failed');
   assert.equal(report, null);
 });
@@ -115,13 +112,13 @@ test('a partner paused between discovery and the offer is skipped', async () => 
   assert.equal(report.team.grader, 'Tally');
 });
 
-test('killing the lead, or halting the network, halts the task', async () => {
-  const kill = () => setAgentStatus(db, agents.Orion.id, 'killed', 'test');
-  assert.equal((await during('contract.accepted', agents.Quill, kill, run)).status, 'halted');
-
-  setAgentStatus(db, agents.Orion.id, 'active', 'test');
+test('halting the network, or killing the lead, halts the task', async () => {
   const halt = () => setNetworkHalted(db, true, 'test');
   assert.equal((await during('contract.accepted', agents.Quill, halt, run)).status, 'halted');
+
+  setNetworkHalted(db, false, 'test');
+  const kill = () => setAgentStatus(db, agents.Orion.id, 'killed', 'test');
+  assert.equal((await during('contract.accepted', agents.Quill, kill, run)).status, 'halted');
 });
 
 // ---- Contract rules ----

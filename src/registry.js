@@ -2,7 +2,7 @@
 // It stores public information only.
 
 import { config } from './config.js';
-import { fingerprint } from './identity.js';
+import { fingerprint, verifyEnvelope } from './identity.js';
 import { record } from './audit.js';
 
 export function registerOwner(db, { id, name }) {
@@ -68,17 +68,26 @@ export function listAgents(db) {
   return db.prepare(`${SELECT_PROFILE} ORDER BY agents.created_at, agents.name`).all().map(toProfile);
 }
 
-/** Pause, kill, or reactivate an agent. The gate reads this status on every message. */
+/** Whose key really signed this envelope? Null if no registered key did. */
+export function findSigner(db, envelope) {
+  return listAgents(db).find((agent) => verifyEnvelope(envelope, agent.publicKey)) ?? null;
+}
+
+/**
+ * Pause, resume, or kill an agent. The gate reads this status on every message.
+ * Kill is permanent: it revokes the agent's key, and there is no way back.
+ */
 export function setAgentStatus(db, id, status, reason = 'No reason given') {
   if (!config.agentStatuses.includes(status)) throw new Error(`Unknown status "${status}"`);
   const agent = getAgent(db, id);
   if (!agent) throw new Error(`Unknown agent "${id}"`);
+  if (agent.status === 'killed') throw new Error(`${agent.name} was killed. Its key is revoked for good.`);
 
   db.prepare('UPDATE agents SET status = ? WHERE id = ?').run(status, id);
   record(db, {
     actor: id,
     type: 'agent.status_changed',
-    reasoning: `${agent.name} is now ${status} (was ${agent.status}). Reason: ${reason}`,
+    reasoning: `${agent.name} is now ${status} (was ${agent.status}).${status === 'killed' ? ' Its key is revoked for good.' : ''} Reason: ${reason}`,
     detail: { from: agent.status, to: status },
   });
   return getAgent(db, id);

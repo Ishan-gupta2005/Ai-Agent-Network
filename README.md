@@ -26,6 +26,7 @@ gate refuses Quill's result, Orion hires Tally instead, and the class report app
 | `npm start` | Start the dashboard (seeds the database if it is empty) |
 | `npm run seed` | Wipe the database and recreate the starting roster |
 | `npm run demo` | Run the three-agent task, then a kill-switch recovery, in the terminal (`-- --fast` skips the pauses) |
+| `npm run attack -- <name>` | Run `impersonation`, `fake-reviews`, `bad-work`, or `all`, and print a report card |
 | `npm test` | Run the tests |
 
 ## How it works (so far)
@@ -42,14 +43,15 @@ writes the outcome, with a plain-English reason, to the audit trail:
 2. The sender is registered.
 3. The signature matches the sender's registered key. If not, the gate tests the
    signature against every registered key to name the real signer.
-4. The timestamp is within the freshness window.
-5. The nonce has not been seen before (replay protection).
-6. The sender is active, not paused or killed (the kill switch).
-7. The sender holds the scope this action requires.
-8. The recipient exists and is active.
-9. The action's own rules hold, such as "only the hired worker may submit".
+4. The sender's key has not been revoked by a kill.
+5. The timestamp is within the freshness window.
+6. The nonce has not been seen before (replay protection).
+7. The sender is not paused.
+8. The sender holds the scope this action requires.
+9. The recipient exists and is active.
+10. The action's own rules hold, such as "only the hired worker may submit".
 
-A network-wide halt is checked just before step 6 and stops every agent at once.
+A network-wide halt is checked just before step 7 and stops every agent at once.
 An accepted message is carried out by its entry in [src/actions.js](src/actions.js).
 
 **The three-agent task.** A lead turns 24 synthetic quiz sheets into a class report.
@@ -86,6 +88,22 @@ the same owner. A newcomer starts at 40, so fresh accounts have no influence.
 bounds. A seeded sample is re-graded, along with two canary sheets whose correct
 grade the lead already knows.
 
+**Pause and kill.** Pause is reversible and costs no trust. Kill revokes the agent's
+key for good: it cannot be resumed, and the same key cannot register again.
+
+**The three attacks.** Each runs against the real network, from the dashboard or the
+command line, and ends in a report card built from what actually happened. Weaken a
+rule in the config and the card will say the attack got through.
+
+| Attack | Tried | Stopped by |
+|---|---|---|
+| Impersonation | Messages "from Orion" signed with a registered agent's key, with a throwaway key, and a replayed copy | Signature check, forger attribution with a strike, nonce check |
+| Fake reviews | Sockpuppets posting reviews with no contract, then staging whole fake jobs | Contract rule, and zero credibility for newcomers and same-owner accounts |
+| Bad work | A well-trusted grader returning full marks for everyone | Seeded sample and canaries, then automatic rehiring |
+
+**Inspecting messages.** Click an event in the audit trail to see the signed envelope
+behind it. The signature is verified again when you open it.
+
 **The dashboard.** Plain HTML, CSS and JavaScript with no build step and nothing loaded
 from the internet. The server owns all state. Audit events arrive over Server-Sent
 Events, and each one refreshes the page from `/api/state`. A human can pause, kill or
@@ -108,14 +126,16 @@ src/contracts.js         task and contract storage
 src/trust.js             evidence, scores, explain()
 src/discovery.js         eligibility and ranking
 src/audit.js             append-only audit trail and live feed
+src/inspector.js         opens the signed message behind an audit event
 src/seed.js              starting roster
-src/agents/              lead, grader, analyst, verifier
+src/agents/              lead, grader, analyst, verifier, and which brain each agent runs
+src/attacks/             the three attacks and their report cards
 src/tasks/quizReport.js  the three-agent task
 src/routes/api.js        dashboard backend: state, live stream, human controls
 src/server.js            entry point
 public/                  the dashboard (js/run.js shows the live task)
 data/quiz.json           synthetic quiz
-scripts/                 seed and demo commands
+scripts/                 seed, demo and attack commands
 test/                    unit and end-to-end tests
 ```
 
@@ -142,10 +162,14 @@ test/                    unit and end-to-end tests
   but its result is refused.
 - **The dashboard has no login.** It listens on this machine only and refuses requests
   that other websites could forge, but any program on this machine can use the controls.
-- **Kill and pause are enforced identically.** Both block an agent until a human resumes
-  it. Kill is a stronger label, not a permanent ban.
+- **Kill stops a key, not a person.** The owner of a killed agent can register a new one
+  with a new key. It starts again as a newcomer with no influence.
+- **Patient sockpuppets can win influence.** One that earns trust through real work gets a
+  voice. Its repeat reviews shrink, but its repeat approvals of staged jobs do not.
+- **A good record softens one failure.** A cheat with a long record can fall and still be
+  eligible for work, as the bad-work report card shows.
 
 ## Status
 
-Milestone 3 of 5 is complete: the human control dashboard. Still to come: the three
-attacks and the vouching feature.
+Milestone 4 of 5 is complete: the three attacks and the message inspector. Still to
+come: the vouching feature and a demo reset button.
