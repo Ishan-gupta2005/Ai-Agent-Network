@@ -143,6 +143,5 @@ real work to gain influence, and it makes a good live change.
 **Asked for:** a one-page proposal, a captioned demo video, and a shorter README.
 
 **What the AI did:** drafted the proposal from this log and fresh attack runs, and recorded
-the real dashboard with a script that clicks through it. Before showing a caption that
-quotes a trust score, the script checks that the number is on the page. The agents' working
-delays were shortened for the video; the results do not depend on them.
+the real dashboard with a script that clicks through it. The script stops if a result quoted
+in a caption does not appear on the page. The agents' working delays were shortened for the video; the results do not depend on them.
