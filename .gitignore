@@ -1,3 +1,11 @@
 node_modules/
+
+# Local databases, including data/network.db
 data/*.db
 data/*.db-*
+
+# Demo video and recording leftovers
+*.mp4
+*.webm
+frames/
+*.log

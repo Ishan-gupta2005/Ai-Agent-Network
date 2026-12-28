@@ -137,3 +137,12 @@ real work to gain influence, and it makes a good live change.
   The strip and the tabs now stay in view.
 - The event stream test failed because event ids now include part of the hash. That is
   deliberate: after a reset, an old dashboard can tell that the log is a different one.
+
+## 9. Submission material (2026-12-28)
+
+**Asked for:** a one-page proposal, a captioned demo video, and a shorter README.
+
+**What the AI did:** drafted the proposal from this log and fresh attack runs, and recorded
+the real dashboard with a script that clicks through it. Before showing a caption that
+quotes a trust score, the script checks that the number is on the page. The agents' working
+delays were shortened for the video; the results do not depend on them.
